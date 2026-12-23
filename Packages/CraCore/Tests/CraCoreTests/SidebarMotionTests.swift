@@ -24,15 +24,21 @@ struct SidebarMotionTests {
         #expect(Self.biggestStep((0.3, 0.7, 0.5, 1), duration: 0.085, hz: 120) > 0.2)
     }
 
+    /// 260 ms moved evenly but felt slow (#2555): it is over in under a fifth of a second, and noFrameJumps still holds.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2555"))
+    func theSlideIsQuick() {
+        #expect(SidebarMotion.duration < 0.2)
+    }
+
     @Test func endsAtItsDuration() {
         #expect(SidebarMotion.progress(at: 0) < 1e-9)
-        #expect(SidebarMotion.progress(at: SidebarMotion.duration / 2) > 0.85)
+        #expect(SidebarMotion.progress(at: SidebarMotion.duration / 2) > 0.8)
         #expect(SidebarMotion.progress(at: SidebarMotion.duration) > 1 - 1e-9)
     }
 
     /// A 45–100 ms stall before the display link's first tick used to skip most or all of the
     /// ⌘S slide, jumping Frame 1 straight to 89–100 %. Anchoring to the first drawn frame keeps
-    /// Frame 1 at one display interval (~8 % at 120 Hz, ~16 % at 60 Hz) and plays the full curve.
+    /// Frame 1 at one display interval (~12 % at 120 Hz, ~23 % at 60 Hz) and plays the full curve.
     @Test(.bug("https://github.com/crabrowser/cra/issues/1957"))
     func aDelayedFirstFrameDoesNotSnapTheSlide() {
         // 120 Hz display: 45 ms delay before Frame 1 (measured in #1957).
@@ -40,7 +46,7 @@ struct SidebarMotionTests {
         var slide120 = SidebarMotion.Slide(started: 10.0)
         let first120 = slide120.progress(atFrame: 10.045, interval: interval120)
         #expect(first120 != nil)
-        #expect(first120! > 0.06 && first120! < 0.1)
+        #expect(first120! > 0.09 && first120! < 0.14)
 
         var frames120 = [first120!]
         var frame = 10.045
@@ -48,19 +54,19 @@ struct SidebarMotionTests {
             frame += interval120
             frames120.append(p)
         }
-        #expect(frames120.count == 31)
+        #expect(frames120.count == 19)
         #expect(frames120.last! > 0.99)
 
         // Even a stall longer than the slide still plays the whole slide once drawing begins.
         var stalled = SidebarMotion.Slide(started: 10.0)
         let firstAfterLongStall = stalled.progress(atFrame: 10.300, interval: interval120)
-        #expect(firstAfterLongStall != nil && firstAfterLongStall! < 0.1)
+        #expect(firstAfterLongStall != nil && firstAfterLongStall! < 0.14)
 
-        // 60 Hz display: Frame 1 lands one interval in, about 16 %.
+        // 60 Hz display: Frame 1 lands one interval in, about 23 %.
         let interval60 = 1.0 / 60.0
         var slide60 = SidebarMotion.Slide(started: 20.0)
         let first60 = slide60.progress(atFrame: 20.050, interval: interval60)
-        #expect(first60 != nil && first60! > 0.14 && first60! < 0.18)
+        #expect(first60 != nil && first60! > 0.2 && first60! < 0.27)
 
         // Zero duration ends immediately.
         var instant = SidebarMotion.Slide(started: 30.0, duration: 0)

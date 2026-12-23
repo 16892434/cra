@@ -535,6 +535,7 @@ a Previews card keeps that card, and the row keeps Arc's close button and shows 
   Not Arc's since 21 Dec 2026 (#2191, Victor's choice after trying it): 0.26 s on (0.32, 0.72, 0, 1), so no frame moves
   more than about a quarter of the way at 60 Hz. The page still resizes with the slide, as Arc's does (#613); holding it
   at its size until the end was tried in the same PR and left out, because the page jumped when the slide ended.
+  Shorter since #2555 (260 ms felt slow): 0.16 s on Arc's own curve, whose frames move no further than those did.
 
 - Previews cards, 8 Nov 2026: see "Previews, measured".
 
