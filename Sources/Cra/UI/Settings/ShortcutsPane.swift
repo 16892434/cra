@@ -31,6 +31,7 @@ struct ShortcutsPane: View {
             }
             .frame(maxHeight: .infinity)
         }
+        // Narrower than Arc's 64 pt, so that long names fit in every language (#2871). The pane keeps Arc's width.
         .padding(.horizontal, 12)
         .padding(.top, SettingsMetrics.paneTop)
         .padding(.bottom, SettingsMetrics.paneBottom)
@@ -165,6 +166,7 @@ struct ShortcutsPane: View {
             .id(showingTabs)
         }
         .frame(width: Self.listWidth)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { ShortcutsDetailProbe.list = $0 }
         .frame(maxHeight: .infinity)
         .background(RoundedRectangle(cornerRadius: SettingsMetrics.cardCorner, style: .continuous).fill(Color(nsColor: SettingsPalette.card)))
         .clipShape(RoundedRectangle(cornerRadius: SettingsMetrics.cardCorner, style: .continuous))
@@ -228,6 +230,7 @@ struct ShortcutsPane: View {
                 Text(tab?.title ?? L10n.lookup(a.name))
                     .font(.system(size: Design.TypeSize.body)).lineLimit(tab == nil ? 2 : 1)
                     .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                    .onGeometryChange(for: CGSize.self) { $0.size } action: { if tab == nil { ShortcutsDetailProbe.names[a.id] = (L10n.lookup(a.name), $0) } }
                 if let tab, !tab.subtitle.isEmpty {
                     Text(tab.subtitle).font(.system(size: Design.TypeSize.caption)).foregroundStyle(.secondary).lineLimit(1)
                 }
@@ -379,6 +382,16 @@ enum ShortcutsDetailProbe {
     static var rings = 0
     /// A click on an action's key chip.
     static var record: ((String) -> Void)?
+    /// The list's width, and each command's name with the room its text took.
+    static var list: CGFloat = 0
+    static var names: [String: (name: String, size: CGSize)] = [:]
+    /// The names drawn so far that end in "…": on one line, and wider than it.
+    static var cutNames: [String] {
+        let font = NSFont.systemFont(ofSize: Design.TypeSize.body)
+        let line = font.ascender - font.descender + font.leading
+        return names.values.filter { $0.size.height < line * 1.5 && ($0.name as NSString).size(withAttributes: [.font: font]).width > $0.size.width + 1 }
+            .map(\.name).sorted()
+    }
 
     static func set(_ index: Int, _ glyph: String) { slots[index] = glyph }
     static func remove(_ index: Int) { slots[index] = nil }
