@@ -126,7 +126,9 @@ extension MainWindowController {
         let active = debugInStrip.map { !$0 } ?? (window.isKeyWindow || shell.windowActive)
         // In use and not known to be in the strip: nothing to ask the window server.
         guard stageTrip.isInStrip || !active else { return }
-        let inStrip = debugInStrip ?? WindowStageTrip.inStrip(frame: window.frame.size, listed: DrawnWindowShadow.listed(window)?.frame.size)
+        let inStrip = debugInStrip ?? WindowStageTrip.inStrip(
+            frame: window.frame.size, listed: DrawnWindowShadow.listedSize(window),
+            stageManagerOn: DrawnWindowShadow.debugListedShare != nil || StageManager.isOn, missionControl: DrawnWindowShadow.missionControlListed())
         guard stageTrip.look(listedInStrip: inStrip, active: active, at: CACurrentMediaTime()) else { return }
         if stageTrip.isInStrip {
             CraLog.note("window shadow: out in Stage Manager's strip")

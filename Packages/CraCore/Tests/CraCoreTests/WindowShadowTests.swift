@@ -132,18 +132,42 @@ struct WindowShadowKindTests {
     func aThumbnailInStageManagersStripIsSqueezedSideways() {
         let frame = CGSize(width: 724, height: 454)
         for listed in [CGSize(width: 82, height: 97), CGSize(width: 91, height: 108), CGSize(width: 81, height: 95)] {
-            #expect(WindowStageTrip.inStrip(frame: frame, listed: listed))
+            #expect(WindowStageTrip.inStrip(frame: frame, listed: listed, stageManagerOn: false, missionControl: false))
         }
-        #expect(WindowStageTrip.inStrip(frame: CGSize(width: 864, height: 436), listed: CGSize(width: 109, height: 106)))
+        #expect(WindowStageTrip.inStrip(frame: CGSize(width: 864, height: 436), listed: CGSize(width: 109, height: 106), stageManagerOn: false, missionControl: false))
         // At rest, not listed at all.
-        #expect(!WindowStageTrip.inStrip(frame: frame, listed: frame))
-        #expect(!WindowStageTrip.inStrip(frame: frame, listed: nil))
-        #expect(!WindowStageTrip.inStrip(frame: .zero, listed: frame))
+        #expect(!WindowStageTrip.inStrip(frame: frame, listed: frame, stageManagerOn: true, missionControl: false))
+        #expect(!WindowStageTrip.inStrip(frame: frame, listed: nil, stageManagerOn: true, missionControl: false))
+        #expect(!WindowStageTrip.inStrip(frame: .zero, listed: frame, stageManagerOn: true, missionControl: false))
         // Mission Control shrinks both sides alike, however small, and a resize may be listed late.
-        #expect(!WindowStageTrip.inStrip(frame: frame, listed: CGSize(width: 181, height: 113)))
-        #expect(!WindowStageTrip.inStrip(frame: frame, listed: CGSize(width: 300, height: 454)))
+        #expect(!WindowStageTrip.inStrip(frame: frame, listed: CGSize(width: 181, height: 113), stageManagerOn: true, missionControl: true))
+        #expect(!WindowStageTrip.inStrip(frame: frame, listed: CGSize(width: 300, height: 454), stageManagerOn: true, missionControl: false))
         // And the strip isn't taken for Mission Control, which would ask ten times a second for as long as it lasts.
         #expect(!ShadowInMissionControl.shrinks(frame: frame, listed: CGSize(width: 91, height: 108)))
+    }
+
+    /// A strip that slid out from the display's edge (macOS 27.0.1, measured for #2596) had its thumbnail shrunk alike both
+    /// ways, as Mission Control shrinks a window.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2887"))
+    func aThumbnailShrunkAlikeBothWaysIsInTheStripWithStageManagerOn() {
+        let frame = CGSize(width: 904, height: 586), listed = CGSize(width: 146, height: 95)
+        #expect(ShadowInMissionControl.shrinks(frame: frame, listed: listed))
+        #expect(WindowStageTrip.inStrip(frame: frame, listed: listed, stageManagerOn: true, missionControl: false))
+        #expect(!WindowStageTrip.inStrip(frame: frame, listed: listed, stageManagerOn: true, missionControl: true))
+        #expect(!WindowStageTrip.inStrip(frame: frame, listed: listed, stageManagerOn: false, missionControl: false))
+        // Half its size or more is no thumbnail.
+        #expect(!WindowStageTrip.inStrip(frame: frame, listed: CGSize(width: 542, height: 352), stageManagerOn: true, missionControl: false))
+    }
+
+    /// That one would keep the questions about Mission Control going, ten a second, for as long as the window is in the strip.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2887"))
+    func theQuestionsAboutMissionControlEndInTheStrip() {
+        var asked = ShadowInMissionControl(macOSMajor: 27)
+        #expect(asked.tick(missionControl: true) == .takeOut)
+        #expect(asked.tick(missionControl: true) == .wait)
+        #expect(asked.tick(missionControl: true, inStrip: true) == .stop)
+        // The strip keeps the shadow out from here, and nothing holds it back once the window is out of it.
+        #expect(!asked.isOut)
     }
 
     @Test(.bug("https://github.com/crabrowser/cra/issues/2887"))

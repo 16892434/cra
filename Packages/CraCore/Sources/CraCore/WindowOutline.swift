@@ -94,7 +94,7 @@ public struct ShadowInMissionControl: Equatable, Sendable {
         case takeOut
         /// Mission Control has closed: the shadow goes back under its window, and the asking ends.
         case putBack
-        /// It wasn't Mission Control: the shadow stays as it is, and the asking ends.
+        /// It wasn't Mission Control, or the window is in Stage Manager's strip: the shadow stays as it is, and the asking ends.
         case stop
     }
 
@@ -140,7 +140,13 @@ public struct ShadowInMissionControl: Equatable, Sendable {
     /// How long until the next ask.
     public var untilNextAsk: TimeInterval { quick && !isOut && asks < Self.quickAsks ? Self.firstInterval : Self.interval }
 
-    public mutating func tick(missionControl: Bool) -> Step {
+    /// `inStrip`: the window is in Stage Manager's strip, which may shrink it as Mission Control does, for as long as it is
+    /// there (WindowStageTrip.inStrip, #2887). Its shadow is out for that.
+    public mutating func tick(missionControl: Bool, inStrip: Bool = false) -> Step {
+        if inStrip {
+            isOut = false
+            return .stop
+        }
         if missionControl {
             if isOut { return .wait }
             isOut = true

@@ -774,6 +774,15 @@ extension AppDelegate {
             main.lookAtStage()
             return true
         }
+        // stageListed=<across>x<down>: the front window goes out of use, listed at those shares of its size with Stage Manager on,
+        // so WindowStageTrip decides whether that is the strip (#2887). stageListed=real: it is clicked there.
+        if let v = dict["stageListed"] {
+            let shares = v.split(separator: "x").compactMap { Double($0) }
+            DrawnWindowShadow.debugListedShare = shares.count == 2 ? CGSize(width: shares[0], height: shares[1]) : nil
+            main.shell.windowActive = shares.count != 2
+            main.lookAtStage()
+            return true
+        }
         // windowOutline=<label>: "window outline <label>: hugs=true|false left=… right=… top=… bottom=…", how far Mission
         // Control's outline reaches past the front window for the windows attached to it (WindowOutline, #1693).
         if let label = dict["windowOutline"], let w = main.window {
