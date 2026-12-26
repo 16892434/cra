@@ -32,6 +32,7 @@ final class EngineTabGroups {
         self.tabID = tabID
         self.page = page
         store.onChange.append { [weak self] in self?.scheduleLook() }
+        store.isExtensionsGroup = { [weak self] group in self?.links.values.contains { $0.group == group } ?? false }
         // Sync put the sidebar together anew: nobody moved a tab here, so the look that follows sends nothing of it.
         NotificationCenter.default.addObserver(forName: SidebarStore.documentReplaced, object: store, queue: nil) { [weak self] _ in
             MainActor.assumeIsolated { self?.sidebarReplaced() }

@@ -247,6 +247,9 @@ final class SidebarStore {
     /// before.
     @ObservationIgnored private var closedGroups = ReopenClosedGroup.Records()
 
+    /// Whether an extension still holds a sidebar group (EngineTabGroups), which then goes with its last tab.
+    @ObservationIgnored var isExtensionsGroup: (UUID) -> Bool = { _ in false }
+
     /// The picks of each ⌘W on tabs picked in the sidebar, newest first (ReopenClosedPicks.Records), for one ⇧⌘T or ⌘Z to
     /// bring all of them back. In memory only, as closedGroups.
     @ObservationIgnored private var closedPicks = ReopenClosedPicks.Records()
@@ -3820,11 +3823,12 @@ extension SidebarStore {
     }
 
     /// One tab to the Archive: its row's ✕, ⌘W, its menu. A ⌘-click group it leaves at one tab goes as before, and ⇧⌘T and
-    /// ⌘Z then build it again in its place with both tabs (ReopenClosedGroup.goingWith). An empty or incognito tab leaves
-    /// nothing in the Archive for them to take, so no record.
+    /// ⌘Z then build it again in its place with both tabs (ReopenClosedGroup.goingWith); the same for an extension's group
+    /// whose last tab it was. An empty or incognito tab leaves nothing in the Archive for them to take, so no record.
     func archiveTab(_ id: UUID, reason: ArchiveReason) {
         let going = ReopenClosedGroup.goingWith(id, item: { self.items[$0] },
-                                                isOpen: { self.folders().isRecordedExpanded($0, tabGroup: false) })
+                                                isOpen: { self.folders().isRecordedExpanded($0, tabGroup: false) },
+                                                isExtensions: isExtensionsGroup)
         if archiveOne(id, reason: reason, followSidebarOrder: reason == .manual && settings.followSidebarOrderOnClose) {
             touch()
         }
