@@ -119,6 +119,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // Before any window docks: window managers see one Cra window, not its page and panels (#391).
         DockedWindowAccessibility.install()
         DockedWindowAccessibility.focusedWindowOverride = { PictureInPictureChrome.shared.focusedWindowForAccessibility }
+        DockedWindowAccessibility.keepsItsFrame = { PictureInPictureChrome.shared.keepsItsFrame($0) }
         // Before Chromium opens a window: AeroSpace sorts a window once, when it first sees it.
         PictureInPictureAccessibility.install()
         SystemAppearance.shared.start()

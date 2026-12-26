@@ -715,7 +715,8 @@ extension AppDelegate {
         // pip=<label>: Chromium's Picture in Picture window as Cra keeps it; pipKey=space|force asks
         // it to become key the ways Chromium can leave it open to that (#262); pipDrop=left|right|top|bottom
         // lets it go half past that edge of the screen, as a mouse drag does (#332; with the setting on, left and right
-        // tuck it away, and tucked= says where, #2680); pipClick=<n> clicks
+        // tuck it away, and tucked= says where, #2680); pipSnap=<w>x<h> sets its size as a window manager's snap does,
+        // through accessibility, with pipDrop= right after it; pipClick=<n> clicks
         // the video, as the last of n quick clicks (2: a double click, back to the tab); pipSeek=<0…1>
         // presses the scrubber that far along; pipSize=<0…1> resizes it to that share of its
         // display's width; pipButton=back|minimize|close clicks that hover button (#434); pipShow=1
@@ -761,6 +762,16 @@ extension AppDelegate {
                 DrawnWindowShadow.macOSOverride = major > 0 ? (major, parts.count == 2 ? parts[1]! : 0) : nil
                 main.refreshShadow()
             }
+            return true
+        }
+        // stageStrip=1|0: the front window goes to Stage Manager's strip and out of use, or is clicked there (WindowStageTrip,
+        // #2887), as the window server lists it; stageStrip=real asks the window server again. solid is 1 with the window's
+        // look going out of use first, which makes a see-through theme's window solid; 0 brings the look back.
+        if let v = dict["stageStrip"] {
+            main.debugInStrip = v == "real" ? nil : v != "0"
+            if v == "solid" { main.shell.windowActive = false }
+            if v == "0" { main.shell.windowActive = true }
+            main.lookAtStage()
             return true
         }
         // windowOutline=<label>: "window outline <label>: hugs=true|false left=… right=… top=… bottom=…", how far Mission
@@ -845,7 +856,9 @@ extension AppDelegate {
         // pipAttachThrows=<n>: the next n PiP overlays throw while AppKit orders them in (crash-pip-attach-exception).
         if let count = dict["pipAttachThrows"].flatMap(Int.init) { PictureInPictureChrome.shared.debugAttachThrows(count); return true }
         if let what = dict["pipPoke"] { PictureInPictureChrome.shared.debugPoke(what); return true }
-        if let edge = dict["pipDrop"] { PictureInPictureChrome.shared.debugDrop(edge); return true }
+        if let edge = dict["pipDrop"] { PictureInPictureChrome.shared.debugDrop(edge) }
+        if let size = dict["pipSnap"] { PictureInPictureChrome.shared.debugSnap(size) }
+        if dict["pipDrop"] != nil || dict["pipSnap"] != nil { return true }
         if let share = dict["pipSize"].flatMap(Double.init) { PictureInPictureChrome.shared.debugSize(CGFloat(share)); return true }
         if let corner = dict["pipPinchCorner"].flatMap(PictureInPictureThrow.Corner.init(rawValue:)) {
             PictureInPictureChrome.shared.debugPinchCorner(corner); return true

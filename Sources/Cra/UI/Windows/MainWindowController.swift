@@ -110,6 +110,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     var leavesFullScreenOnceIn = false
     /// From the window starting for the Dock until it has landed again: its shadow is the system's (refreshShadow, #2673).
     var dockTrip = WindowDockTrip()
+    /// In Stage Manager's strip, and on the way out of it (lookAtStage, #2887).
+    var stageTrip = WindowStageTrip()
+    /// cra://debug?stageStrip: whether the window is in the strip, or in use on the stage, as a test has it; nil asks the
+    /// window server.
+    var debugInStrip: Bool?
     /// Cra is putting the window back into full screen (enterSavedFullScreen: a launch, a return from the menu bar, a
     /// new window from a full-screen one, #426): the user didn't just ask, so no toast (#1398).
     var restoringFullScreen = false
@@ -594,6 +599,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             guard let self else { return }
             self.sidebarUI.windowActive = self.shell.windowActive
             self.floatingSidebar?.refreshBackdrop()
+            self.stageMayHaveChanged()
             // The system's shadow is smaller round a window not in use; so is the drawn one.
             self.refreshShadow()
         }
