@@ -1014,8 +1014,8 @@ extension AppDelegate {
         // fullScreenExitShowsLights=1 (#1177): leaving full screen shows the window's lights again before Cra
         // hears of it, as AppKit does on macOS 27.
         if let v = dict["fullScreenExitShowsLights"] { CraWindow.exitShowsLightsForTests = v == "1"; return true }
-        // closeLeavesFullScreenFirst=1 (#1238): a window closed in full screen leaves it first and closes once out, as on
-        // macOS 27, where closing it on its Space left the Space behind ("full screen close: …" lines).
+        // closeLeavesFullScreenFirst=1 (#1238): a window closed in full screen leaves it first and closes once out, as one
+        // still on its way in does on macOS 27 ("full screen close: …" lines).
         if let v = dict["closeLeavesFullScreenFirst"] { MainWindowController.closeLeavesFullScreenFirstForTests = v == "1"; return true }
         // customFullScreenEntry=1: ⌘N's window from one in full screen goes in as on macOS 27, with Cra's own transition.
         if let v = dict["customFullScreenEntry"] { MainWindowController.customEntryForTests = v == "1"; return true }

@@ -153,10 +153,10 @@ built release app with a test profile. Note anything that fails in the release's
   window's shadow isn't there, and it is under its window again back on the first one.
   `window-shadow-mission-control-macos27` and `window-shadow-slow-swipe-macos27` play 27.3 and 27.4 on the macOS they run on.
   Then put a Twitch video in full screen (Safari's engine): no thin outline of the window's shadow lies over the video.
-- **#1238 (macOS 27 only):** with a window in macOS full screen, ⇧⌘N, then close the new window with the close
-  button in the title bar macOS slides down (and once with ⇧⌘W): it leaves full screen, closes, and Mission Control
-  shows no black "Fullscreen" Space left behind. macOS 26's own close takes the Space, so FullScreenWindowCloseTests
-  and `close-fullscreen-window-space` (the macOS 27 way forced) stand in; ask the reporter.
+- **#1238, #2813 (macOS 27 only):** with a window in macOS full screen and the sidebar floating, ⇧⌘N, then close the new
+  window with the close button in the title bar macOS slides down (and once with ⇧⌘W): it closes at once, the first window
+  is back in full screen, and Mission Control shows no black "Fullscreen" Space left behind.
+  `close-fullscreen-window-space` and `floating-sidebar-panels-close-with-window` check it on the macOS they run on.
 
 ### Boosts
 
