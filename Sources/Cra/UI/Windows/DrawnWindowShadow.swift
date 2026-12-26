@@ -172,8 +172,9 @@ final class DrawnWindowShadow {
     }
 
     private func askMissionControl() {
-        let shrinks = windowShrinks
-        switch missionControl.tick(missionControl: shrinks || Self.missionControlListed()) {
+        let strip = inStrip()
+        let shrinks = !strip && windowShrinks
+        switch missionControl.tick(missionControl: shrinks || !strip && Self.missionControlListed(), inStrip: strip) {
         case .wait: return askMissionControlLater()
         case .takeOut:
             CraLog.note("window shadow: out for Mission Control" + (shrinks ? ", which shrinks the window" : ""))
@@ -193,8 +194,16 @@ final class DrawnWindowShadow {
     /// Whether the window server lists the window smaller than it is, as while Mission Control opens (ShadowInMissionControl).
     private var windowShrinks: Bool {
         guard let owner else { return false }
-        return ShadowInMissionControl.shrinks(frame: owner.frame.size, listed: Self.listed(owner)?.frame.size)
+        return ShadowInMissionControl.shrinks(frame: owner.frame.size, listed: Self.listedSize(owner))
     }
+
+    /// The size the window server lists `window` at. `cra://debug?stageListed=<across>x<down>` stands in for Stage Manager's
+    /// strip, with those shares of the window's own size (#2887).
+    static func listedSize(_ window: NSWindow) -> CGSize? {
+        if let share = debugListedShare { return CGSize(width: window.frame.width * share.width, height: window.frame.height * share.height) }
+        return listed(window)?.frame.size
+    }
+    static var debugListedShare: CGSize?
 
     /// `window` as the window server lists it now.
     static func listed(_ window: NSWindow) -> WindowCoverage.Listed? {

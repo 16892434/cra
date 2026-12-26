@@ -281,13 +281,17 @@ public struct WindowStageTrip: Equatable, Sendable {
 
     public var isInStrip: Bool { place == .strip }
 
-    /// Whether the window server lists the window, `frame` in size, as a thumbnail in the strip: far smaller, and squeezed
-    /// sideways, as the strip draws windows at an angle (724 × 454 was listed as 91 × 108). Mission Control shrinks both
-    /// sides alike (ShadowInMissionControl.shrinks).
-    public static func inStrip(frame: CGSize, listed: CGSize?) -> Bool {
+    /// Whether the window server lists the window, `frame` in size, as a thumbnail in the strip: far smaller, and mostly
+    /// squeezed sideways, as the strip draws windows at an angle (724 × 454 was listed as 91 × 108). A strip that had slid out
+    /// from the display's edge had one shrunk alike both ways (904 × 586 as 146 × 95, #2596), as Mission Control shrinks
+    /// windows (ShadowInMissionControl.shrinks): that one is in the strip with Stage Manager on and Mission Control not up,
+    /// which are asked only then.
+    public static func inStrip(frame: CGSize, listed: CGSize?, stageManagerOn: @autoclosure () -> Bool,
+                               missionControl: @autoclosure () -> Bool) -> Bool {
         guard let listed, frame.width > 0, frame.height > 0, listed.width > 0, listed.height > 0 else { return false }
         let across = listed.width / frame.width, down = listed.height / frame.height
-        return max(across, down) < 0.5 && across < down * 0.8
+        guard max(across, down) < 0.5 else { return false }
+        return across < down * 0.8 || stageManagerOn() && !missionControl()
     }
 
     /// The window was looked at: `active` is it in use, which it can't be in the strip. True when it went to the strip or

@@ -268,10 +268,27 @@ import Testing
         for w in stride(from: 100.0, through: 400, by: 1) {
             let l = NowPlayingIsland.openLayout(width: w)
             let first = l.transportCentre - l.pitch - l.button / 2, last = l.transportCentre + l.pitch + l.button / 2
-            let left = l.showsBack ? 10 + 28 + 6 : 10.0, right = w - (l.showsVolume ? 10 + 28 + 6 : 10)
+            // From 184 pt there are 6 pt between a side button and the three; below, that room goes first (#2878).
+            let gap = w >= 184 ? 6.0 : 0
+            let left = l.showsBack ? 10 + 28 + gap : 10.0, right = w - (l.showsVolume ? 10 + 28 + gap : 10)
             if w >= 118 { #expect(first >= left - 0.001 && last <= right + 0.001, "width \(w)") }
             #expect(l.stacked == (w < 160))
         }
+    }
+
+    /// GitHub #2878: in a card under 200 pt wide the tab's icon was left out and the volume button wasn't, so the three
+    /// buttons stood 17 pt left of the card's middle. Beside the artwork both ends are there at every width, as in a wide
+    /// card, and the pause button is in the middle.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2878")) func theThreeButtonsAreInTheMiddle() {
+        for w in stride(from: 100.0, through: 400, by: 1) {
+            let l = NowPlayingIsland.openLayout(width: w)
+            #expect(l.transportCentre == w / 2, "width \(w)")
+            #expect(l.showsBack == l.showsVolume, "width \(w)")
+            #expect(l.showsVolume == !l.stacked, "width \(w)")
+            #expect(l.button >= 28 && l.pitch >= l.button, "width \(w): the buttons overlap")
+        }
+        let reported = NowPlayingIsland.openLayout(width: 194)
+        #expect(reported.button == 28 && reported.pitch == 34)
     }
 
     /// GitHub #1666: a page whose length the island can't read (its track plays from an element it never adds, as

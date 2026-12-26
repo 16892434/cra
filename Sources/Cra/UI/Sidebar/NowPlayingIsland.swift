@@ -492,10 +492,11 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
     }
 
     /// The open card's arrangement for its width: "beside" (the title beside the artwork) or "stacked", the
-    /// artwork's size, and "pip-under" when Picture in Picture sits under close.
+    /// artwork's size, "pip-under" when Picture in Picture sits under close, and how far the pause button is from the
+    /// card's middle (#2878).
     private var layoutReadout: String {
         let fit = NowPlayingIsland.openLayout(width: Double(bounds.width), progressRow: hasProgressRow)
-        return "\(fit.stacked ? "stacked" : "beside")/\(Int(fit.cover))\(fit.pipUnderClose ? "/pip-under" : "")"
+        return "\(fit.stacked ? "stacked" : "beside")/\(Int(fit.cover))\(fit.pipUnderClose ? "/pip-under" : "")/off=\(Int((playPause.frame.midX - bounds.midX).rounded()))"
     }
 
     /// cra://debug's readout of the card: what it shows and its colour, and applies=<n>, its whole updates since the
