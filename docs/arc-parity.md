@@ -240,7 +240,9 @@ Cra's own, not in Arc (Victor's yes, 25 Dec 2026, #2680): Settings ▸ Tabs & Li
 away at the screen's edge", off by default. A drag well past the left or right edge, with the mouse or two fingers, leaves a
 strip of the window in sight and the video playing; a click on the strip, or a mouse drag of it into the screen, brings the
 window back where it was. With the switch off, at the other edges and on a flick that ends short of the edge the window goes
-into a corner, as Arc's does (`PictureInPictureTuck`, scenario pip-tuck-edge).
+into a corner, as Arc's does (`PictureInPictureTuck`, scenario pip-tuck-edge). A window manager
+that snaps windows dragged to an edge (Rectangle) can't size it tucked away, dragged or on its way to a corner (scenarios
+pip-tuck-window-manager, pip-drop-window-manager).
 
 Max ▸ Responsive tab titles (Cra's own, after Dia's demo of Responsive Tab Titles, Josh Miller, 10 Nov 2025), off by
 default, beside Tidy Tab Titles and dimmed while Apple Intelligence can't run: a tab title too long for its sidebar row
@@ -477,8 +479,12 @@ its first tab in Today, with the extension's name, or Group N while it has none,
 neutral, yellow amber, pink rose, and cyan, which has no swatch, blue). It holds the group's tabs in that space's Today,
 in the engine's order; a pinned tab, a favorite, a pane of a split and a tab in a live folder stay where they are.
 chrome.tabGroups.update renames and recolors it, a tab the extension ungroups goes right after it, and the last one
-ungrouped removes the group, its tabs loose in its place, as Separate Tabs leaves them. Cra
-keeps the engine's group ids in memory only, so after a relaunch the group is the person's. In place of its first tab's
+ungrouped removes the group, its tabs loose in its place, as Separate Tabs leaves them, unless it holds something the
+extension did not group: then it stays with that. Cra
+keeps the engine's group ids in memory only, so after a relaunch the group is the person's. When the same extension groups
+a tab in it again, then or once Cra closed the pages of the whole group, its new group takes that one over and none goes
+inside it: the old name and color stay until the extension names its new group, and a tab the extension did not group
+stays in it, unknown to the extension. In a group of the person's, or another extension's, the new group goes inside. In place of its first tab's
 logo, or of Arc's folder with Site icons on folders off, the group shows the icon of the extension that made it, with the
 monochrome icon, the symbol or the image picked for its toolbar button; an icon the extension sets while it runs
 (chrome.action.setIcon) shows on the button only. The command bar's Show in Sidebar row shows the extension's own icon, as
@@ -486,8 +492,8 @@ its "Extension: <name>" row does. That extension is saved as sidebar.json's `gro
 relaunch; an icon or a folder picked in Change Icon… wins, Max ▸ Add emoji to new tab groups leaves the group alone while
 it shows the extension's icon, and once the extension is removed the logo or the folder is back. Off, none shows. It
 needs an engine with the bridge's tab group handler, and does nothing on one without it (`EngineTabGroup`,
-`EngineTabGroups`, `GroupIcon`, scenarios tab-group-from-extension, tab-group-extension-icon and
-tab-group-extension-icon-tinted).
+`EngineTabGroups`, `GroupIcon`, scenarios tab-group-from-extension, tab-group-extension-relaunch, tab-group-extension-icon
+and tab-group-extension-icon-tinted).
 
 What the person changes in such a group's sidebar group goes to the extension, as a change in Chrome's tab strip does
 (#2622): its name, its color, a tab dragged in, which the extension can then use as any tab of its group, and a tab

@@ -33,8 +33,8 @@ public struct WindowOutline: Equatable, Sendable {
 public enum DrawnShadowPlacement: String, Sendable {
     /// Right under the window, on the Space in front.
     case under
-    /// Off the screen: the window isn't shown, is in the Dock, or went to another Space and left its shadow here, or
-    /// Mission Control is up (ShadowInMissionControl, macOS 15 and 27.3).
+    /// Off the screen: the window isn't shown, is in the Dock or in Stage Manager's strip (WindowStageTrip), or went to
+    /// another Space and left its shadow here, or Mission Control is up (ShadowInMissionControl, macOS 15 and 27.3).
     case out
     /// Where it is: the window and its shadow are both on a Space not in front, which slides back with them.
     case stays
@@ -49,8 +49,9 @@ public enum DrawnShadowPlacement: String, Sendable {
     /// A window Cra has taken out is not macOS's to move. Back on the desktop, by a swipe or out of the full screen, it goes
     /// under the window again.
     public static func of(windowShown: Bool, minimized: Bool, windowOnSpaceInFront: Bool, shadowOnSpaceInFront: Bool,
-                          outForMissionControl: Bool = false, pageFullScreen: PageFullScreen = .none) -> DrawnShadowPlacement {
-        guard windowShown, !minimized, !outForMissionControl, pageFullScreen != .entering else { return .out }
+                          outForMissionControl: Bool = false, pageFullScreen: PageFullScreen = .none,
+                          inStrip: Bool = false) -> DrawnShadowPlacement {
+        guard windowShown, !minimized, !inStrip, !outForMissionControl, pageFullScreen != .entering else { return .out }
         if windowOnSpaceInFront { return .under }
         return shadowOnSpaceInFront || pageFullScreen == .inside ? .out : .stays
     }

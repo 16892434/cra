@@ -41,6 +41,8 @@ enum PictureInPictureOverlayTests {
         aPointerMoveEndsASwipeWhoseLiftWasLost()
         draggedPastTheEdgeItTucksAwayAndAPressBringsItBack()
         withTheSettingOffItGoesToACorner()
+        aWindowBoundForACornerKeepsItsSize()
+        aWindowManagerIsAnsweredForTheVideosWindow()
         twoFingersPastTheEdgeTuckItAway()
         theCursorGoesByWhereThePointerIs()
         chromiumsWindowIsOutOfTheWindowCycle()
@@ -554,6 +556,7 @@ enum PictureInPictureOverlayTests {
             target.setFrameOrigin(NSPoint(x: screen.frame.maxX - 200, y: start.minY))
             view.dropped(from: start)
             let away = NSPoint(x: screen.visibleFrame.maxX - 24, y: start.minY)
+            expect(view.keepsItsFrame, "a window manager's snap at the edge leaves it alone")
             expect(view.flightTarget == away, "it flies to its strip, not \(String(describing: view.flightTarget))")
             expect(overlay.controls.isHidden && overlay.captions.isHidden && !overlay.strip.isHidden, "only the strip shows")
             expect(overlay.strip.frame == NSRect(x: 0, y: 0, width: 24, height: start.height), "the strip lies on the part in sight")
@@ -580,6 +583,7 @@ enum PictureInPictureOverlayTests {
             }
             expect(view.flightTarget == start.origin && target.frame.size == start.size, "it goes back where it was")
             expect(!overlay.controls.isHidden && !overlay.captions.isHidden && overlay.strip.isHidden, "with its controls")
+            expect(view.keepsItsFrame, "its size and place are its own on the way")
             // The second click of a double click on the strip is not one on the video, which goes back to the tab.
             var backToTab = 0
             PictureInPictureChrome.shared.actions = PictureInPictureActions(backToTab: { backToTab += 1 }, togglePlayback: {}, close: {})
@@ -641,6 +645,52 @@ enum PictureInPictureOverlayTests {
         view.dropped(from: start)
         expect(view.tuck == nil && view.flightTarget?.x == screen.visibleFrame.maxX - 10 - target.frame.width, "10 pt in from the edge")
         expect(!overlay.controls.isHidden && overlay.strip.isHidden, "with its controls")
+    }
+
+    /// What accessibility asks before it sizes a window (DockedWindowAccessibility), by Chromium's window: refused on the
+    /// video's while it lands, never on another. At rest a size set through accessibility, as Rectangle sets it, is taken.
+    // promise: #332
+    @MainActor
+    private static func aWindowManagerIsAnsweredForTheVideosWindow() {
+        let chrome = PictureInPictureChrome.shared
+        let window = chromiumWindow([.borderless, .resizable]), other = NSWindow()
+        defer { chrome.videoLeft(); window.close(); forget() }
+        chrome.videoEntered()
+        spin(until: 2) { chrome.readout().contains("overlay=1") }
+        guard let view = window.childWindows?.lazy.compactMap({ $0.contentView as? PictureInPictureOverlayView }).first else {
+            return expect(false, "the overlay is on Chromium's window")
+        }
+        expect(!chrome.keepsItsFrame(window), "at rest it can be sized")
+        // Clear of the screen's edge: AppKit sizes a window through accessibility up to it, no further.
+        if let v = window.screen?.visibleFrame { window.setFrameOrigin(NSPoint(x: v.minX + 100, y: v.midY)) }
+        chrome.debugSnap("640")
+        chrome.debugSnap("640x360")
+        expect(window.frame.size == NSSize(width: 640, height: 360), "and takes the size asked for, not \(window.frame.size)")
+        chrome.debugDrop("right")
+        expect(view.flightTarget != nil && chrome.keepsItsFrame(window), "on its way to the corner it can't")
+        expect(!chrome.keepsItsFrame(other), "another window always can")
+    }
+
+    /// A window manager's snap (Rectangle's, as the button is let go at the edge) leaves the window alone until it has
+    /// landed in its corner; at rest it can be sized again.
+    // promise: #332
+    @MainActor
+    private static func aWindowBoundForACornerKeepsItsSize() {
+        let (target, overlay) = pip()
+        defer { close(target, overlay) }
+        guard let view = overlay.contentView as? PictureInPictureOverlayView,
+              let screen = NSScreen.screens.max(by: { $0.frame.maxX < $1.frame.maxX }) else { return expect(false, "landing fixture") }
+        expect(!view.keepsItsFrame, "at rest a window manager can size it")
+        let start = target.frame
+        target.setFrameOrigin(NSPoint(x: screen.frame.maxX - 200, y: screen.visibleFrame.midY))
+        view.dropped(from: start)
+        expect(view.flightTarget != nil && view.keepsItsFrame, "on its way to the corner it can't")
+        guard let press = NSEvent.mouseEvent(with: .leftMouseDown, location: middle(of: overlay), modifierFlags: [], timestamp: 0,
+                                             windowNumber: overlay.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else {
+            return expect(false, "AppKit makes a press")
+        }
+        view.mouseDown(with: press)   // a press catches it where it is
+        expect(view.flightTarget == nil && !view.keepsItsFrame, "landed, it can again")
     }
 
     @MainActor
@@ -887,10 +937,10 @@ enum PictureInPictureOverlayTests {
     private final class ChromiumStandIn: NSWindow {}
 
     @MainActor
-    private static func chromiumWindow() -> NSWindow {
+    private static func chromiumWindow(_ style: NSWindow.StyleMask = [.borderless]) -> NSWindow {
         let v = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1728, height: 1084)
         let window = ChromiumStandIn(contentRect: NSRect(x: v.midX - 224, y: v.midY - 126, width: 448, height: 252),
-                                     styleMask: [.borderless], backing: .buffered, defer: false)
+                                     styleMask: style, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.title = "Picture in Picture"
         window.level = .floating
