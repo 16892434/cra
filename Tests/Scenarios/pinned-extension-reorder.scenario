@@ -12,7 +12,7 @@ cra://open?url=${PAGE}?n=pin-reorder
 expect-log loaded 127\.0\.0\.1
 until-log cra://debug?pinOrder=toolbar-before pin order toolbar-before: shown=${EXTENSION_ID},${POPUP_LAYOUT_EXTENSION_ID},${POPUP_CONTEXT_EXTENSION_ID} saved=${EXTENSION_ID},${POPUP_LAYOUT_EXTENSION_ID},${POPUP_CONTEXT_EXTENSION_ID}$
 cra://debug?reduceMotion=off
-cra://debug?dragPin=${EXTENSION_ID},${POPUP_CONTEXT_EXTENSION_ID}
+cra://debug?dragPin=${EXTENSION_ID},${POPUP_CONTEXT_EXTENSION_ID},gap
 expect-log pin preview ${POPUP_CONTEXT_EXTENSION_ID}: shown=${POPUP_LAYOUT_EXTENSION_ID},${POPUP_CONTEXT_EXTENSION_ID},${EXTENSION_ID} saved=${EXTENSION_ID},${POPUP_LAYOUT_EXTENSION_ID},${POPUP_CONTEXT_EXTENSION_ID} shifted=2$
 until-log cra://debug?pinOrder=toolbar-after pin order toolbar-after: shown=${POPUP_LAYOUT_EXTENSION_ID},${POPUP_CONTEXT_EXTENSION_ID},${EXTENSION_ID} saved=${POPUP_LAYOUT_EXTENSION_ID},${POPUP_CONTEXT_EXTENSION_ID},${EXTENSION_ID}$
 cra://debug?dragPin=${EXTENSION_ID},cancel
@@ -38,5 +38,7 @@ until-log cra://debug?pinOrder=address-after pin order address-after: shown=${PO
 cra://action/toggleToolbar
 relaunch
 until-log cra://debug?pinOrder=relaunch pin order relaunch: shown=${POPUP_CONTEXT_EXTENSION_ID},${EXTENSION_ID},${POPUP_LAYOUT_EXTENSION_ID} saved=${POPUP_CONTEXT_EXTENSION_ID},${EXTENSION_ID},${POPUP_LAYOUT_EXTENSION_ID}$
+expect-log pin drop settled: yes$
+reject-log pin drop settled: no
 reject-log pin drag: missing
 reject-log fault:

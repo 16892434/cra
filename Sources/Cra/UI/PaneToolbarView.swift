@@ -661,6 +661,10 @@ final class PaneToolbarView: NSView {
                 b.pinIdentity = { [weak self] in
                     self.map { .init(id: id, profile: $0.model.extensionProfile) }
                 }
+                b.settlePinOrder = { [weak self] in
+                    self?.sync()
+                    self?.layoutSubtreeIfNeeded()
+                }
                 // Arc's menu for the pinned extension (#695), Cra's icon choices in it.
                 let profile = m.extensionProfile
                 b.menuProvider = { [weak self] in
@@ -1111,10 +1115,9 @@ final class ToolbarGlyphButton: NSView {
     var pinIdentity: (() -> PinIdentity?)?
     private var pinPress: (identity: PinIdentity, point: NSPoint, posted: Bool)?
     private var pinDragged = false
-    private final class PinGhost: NSImageView {
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
-    }
-    private var pinGhost: PinGhost?
+    /// The owning surface settles its real slots before the drag preview is removed.
+    var settlePinOrder: (() -> Void)?
+    private var pinGhost: CALayer?
     private weak var pinDropTarget: ToolbarGlyphButton?
     private var pinPreviewButtons: [ToolbarGlyphButton] = []
     private static let pinPreviewKey = "pin-reorder-preview"
@@ -1354,7 +1357,11 @@ final class ToolbarGlyphButton: NSView {
         guard let pinPress, pinIdentity?() == pinPress.identity, let parent = superview,
               !isHiddenOrHasHiddenAncestor else { return nil }
         let location = parent.convert(point, from: nil)
-        return pinButtons(for: pinPress.identity).first { $0 !== self && $0.frame.contains(location) }
+        let buttons = pinButtons(for: pinPress.identity)
+        guard parent.bounds.contains(location),
+              let index = PinnedExtensions.nearestSlot(at: location, frames: buttons.map(\.frame)),
+              buttons[index] !== self else { return nil }
+        return buttons[index]
     }
 
     /// A presentation-only position animation: a sibling slides into a vacant original slot,
@@ -1369,9 +1376,10 @@ final class ToolbarGlyphButton: NSView {
         let slide = CABasicAnimation(keyPath: "position")
         slide.fromValue = animated ? current : destination
         slide.toValue = destination
-        // Core Animation treats zero duration as an implicit default. A static, one-frame
-        // preview gives Reduce Motion users the same gap without a positional transition.
-        slide.duration = animated ? 0.16 : 0.001
+        // Equal endpoints hold a static preview under Reduce Motion. Core Animation treats zero
+        // duration as an implicit default, so use a design-token duration for that stationary hold.
+        let duration = Design.Motion.moving(Design.Motion.pinReorder, reduceMotion: !animated)
+        slide.duration = duration > 0 ? duration : Design.Motion.fade
         slide.timingFunction = CAMediaTimingFunction(name: .easeOut)
         slide.isRemovedOnCompletion = destination == layer.position
         slide.fillMode = .forwards
@@ -1398,7 +1406,7 @@ final class ToolbarGlyphButton: NSView {
             if slot !== button,
                let animation = button.layer?.animation(forKey: Self.pinPreviewKey) as? CABasicAnimation,
                let point = animation.toValue as? NSPoint, point == slot.layer?.position,
-               (animated ? animation.duration == 0.16 : (animation.fromValue as? NSPoint) == point) { shifted += 1 }
+               (animated ? animation.duration == Design.Motion.pinReorder : (animation.fromValue as? NSPoint) == point) { shifted += 1 }
         }
         if let target, let id = target.pinIdentity?()?.id {
             // The test scenario observes the transient order, including before the model is saved.
@@ -1416,19 +1424,41 @@ final class ToolbarGlyphButton: NSView {
             clearPinDrag()
             return
         }
-        if pinGhost == nil, let image = imageView.image {
-            let ghost = PinGhost()
-            ghost.image = image
-            ghost.imageScaling = imageView.imageScaling
-            ghost.contentTintColor = imageView.contentTintColor
-            ghost.setAccessibilityElement(false)
-            parent.addSubview(ghost, positioned: .above, relativeTo: nil)
+        if pinGhost == nil, let image = imageView.image, let parentLayer = parent.layer {
+            let ghost = CALayer()
+            ghost.cornerRadius = cornerRadius
+            ghost.cornerCurve = .continuous
+            ghost.backgroundColor = restFill.cgColor
+            ghost.isGeometryFlipped = layer?.isGeometryFlipped ?? false
+            let icon = CALayer()
+            let scale = window?.backingScaleFactor ?? 2
+            let rendered: NSImage
+            if let tint = imageView.contentTintColor {
+                rendered = NSImage(size: image.size, flipped: false) { rect in
+                    image.draw(in: rect)
+                    tint.set()
+                    rect.fill(using: .sourceAtop)
+                    return true
+                }
+            } else { rendered = image }
+            var rect = NSRect(origin: .zero, size: image.size)
+            icon.contents = rendered.cgImage(forProposedRect: &rect, context: nil,
+                                             hints: [.ctm: AffineTransform(scale: scale)])
+            icon.contentsScale = scale
+            icon.contentsGravity = .resizeAspect
+            icon.opacity = Float(imageView.alphaValue)
+            icon.frame = imageView.frame
+            ghost.addSublayer(icon)
+            parentLayer.addSublayer(ghost)
             pinGhost = ghost
             imageView.isHidden = true
             refreshFill()
         }
         let start = parent.convert(pinPress.point, from: nil), now = parent.convert(point, from: nil)
-        pinGhost?.frame = imageView.convert(imageView.bounds, to: parent).offsetBy(dx: now.x - start.x, dy: now.y - start.y)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        pinGhost?.frame = frame.offsetBy(dx: now.x - start.x, dy: now.y - start.y)
+        CATransaction.commit()
         let target = pinTarget(at: point)
         if target !== pinDropTarget {
             pinDropTarget = target
@@ -1442,7 +1472,7 @@ final class ToolbarGlyphButton: NSView {
         }
         pinPreviewButtons = []
         pinDropTarget = nil
-        pinGhost?.removeFromSuperview()
+        pinGhost?.removeFromSuperlayer()
         pinGhost = nil
         imageView.isHidden = false
         pinPress = nil
@@ -1498,16 +1528,27 @@ final class ToolbarGlyphButton: NSView {
         receivedMouseDown = false
         let dragged = pinDragged
         let pin = pinPress?.identity
-        let target = dragged ? pinTarget(at: event.locationInWindow)?.pinIdentity?() : nil
-        clearPinDrag(animated: dragged && target == nil)
+        let targetButton = dragged ? pinTarget(at: event.locationInWindow) : nil
+        let target = targetButton?.pinIdentity?()
         pinDragged = false
-        if hold.up() { return }
+        if hold.up() { clearPinDrag(); return }
         if dragged {
             if let pin, let target {
+                // Commit and lay out the real slots inside the same transaction, before removing
+                // the presentation-only offsets and ghost. Observation alone lands a turn later.
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                let destination = targetButton?.frame
+                let posted = pinPress?.posted == true
                 ExtensionStore.shared.movePinned(pin.id, onto: target.id, inProfile: pin.profile)
-            }
+                settlePinOrder?()
+                if posted { CraLog.note("pin drop settled: \(frame == destination ? "yes" : "no")") }
+                clearPinDrag()
+                CATransaction.commit()
+            } else { clearPinDrag(animated: true) }
             return  // A finished or cancelled drag never runs the extension.
         }
+        clearPinDrag()
         // A popup can consume the down that dismisses it; its up still reaches this view.
         guard pressedHere else { return }
         if !contextClick, enabled, bounds.contains(convert(event.locationInWindow, from: nil)) { action() }

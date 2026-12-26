@@ -1540,6 +1540,10 @@ final class FavoritesGridView: NSView {
                 b.pinIdentity = { [weak self] in
                     self.map { .init(id: id, profile: $0.store.profileDirectoryName(space: $0.spaceID)) }
                 }
+                b.settlePinOrder = { [weak self] in
+                    self?.syncExtensions()
+                    self?.layoutSubtreeIfNeeded()
+                }
                 // Arc's menu for the pinned extension (#695).
                 b.menuProvider = { [weak self] in
                     guard let self else { return nil }

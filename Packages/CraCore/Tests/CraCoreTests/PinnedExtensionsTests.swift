@@ -1,5 +1,6 @@
 import CraCore
 import Foundation
+import CoreGraphics
 import Testing
 
 /// Pinned extensions belong to a profile, like Arc's (GitHub #107).
@@ -41,6 +42,24 @@ struct PinnedExtensionsTests {
         pins.move("a", to: 99, inProfile: "Default")
         #expect(pins.ids(inProfile: "Default") == ["c", "b", "a"])
         #expect(pins.ids(inProfile: "Profile 2") == ["a", "b", "c"])
+    }
+
+    @Test func pinGapsMapToNearestOriginalSlot() {
+        let row = [CGRect(x: 0, y: 0, width: 32, height: 28),
+                   CGRect(x: 36, y: 0, width: 32, height: 28)]
+        #expect(PinnedExtensions.nearestSlot(at: CGPoint(x: 33, y: 14), frames: row) == 0)
+        #expect(PinnedExtensions.nearestSlot(at: CGPoint(x: 35, y: 14), frames: row) == 1)
+        #expect(PinnedExtensions.nearestSlot(at: CGPoint(x: 35, y: 29), frames: row) == nil)
+        #expect(PinnedExtensions.nearestSlot(at: .zero, frames: []) == nil)
+        for width in [CGFloat(145), 220] {
+            let grid = PinnedExtensionGrid(count: 11, width: width)
+            let frames = (0..<grid.count).map { grid.frame(at: $0) }
+            let above = frames[0], below = frames[grid.columns]
+            let point = CGPoint(x: below.midX, y: below.minY - grid.spacing / 4)
+            #expect(PinnedExtensions.nearestSlot(at: point, frames: frames) == grid.columns)
+            let right = frames[1]
+            #expect(PinnedExtensions.nearestSlot(at: CGPoint(x: right.minX - grid.spacing / 4, y: above.midY), frames: frames) == 1)
+        }
     }
 
     @Test func droppingOnAnotherPinMovesInEitherDirection() throws {

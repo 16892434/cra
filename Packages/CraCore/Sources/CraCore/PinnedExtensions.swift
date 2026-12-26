@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 
 /// pinned-extensions.json: the extensions pinned to the toolbar, in toolbar order, for each
 /// Chromium profile. Arc keeps them per profile: its `arc::BrowserContext` (one per profile)
@@ -32,6 +33,19 @@ public struct PinnedExtensions: Codable, Equatable, Sendable {
         let rest = entries.filter { !isPinned(id($0), inProfile: profile) && seen.insert(id($0)).inserted }
             .sorted { name($0).localizedStandardCompare(name($1)) == .orderedAscending }
         return pinned + rest
+    }
+
+    /// The stationary pin band includes the gaps between its original slots. Prefer a slot's
+    /// own frame; otherwise find the closest rectangle. Outside the band remains a cancelled drop.
+    public static func nearestSlot(at point: CGPoint, frames: [CGRect]) -> Int? {
+        guard frames.reduce(CGRect.null, { $0.union($1) }).contains(point) else { return nil }
+        if let inside = frames.firstIndex(where: { $0.contains(point) }) { return inside }
+        func distance(_ rect: CGRect) -> CGFloat {
+            let dx = max(0, rect.minX - point.x, point.x - rect.maxX)
+            let dy = max(0, rect.minY - point.y, point.y - rect.maxY)
+            return dx * dx + dy * dy
+        }
+        return frames.indices.min { distance(frames[$0]) < distance(frames[$1]) }
     }
 
     /// Pins or unpins in one profile only; the others keep what they show.

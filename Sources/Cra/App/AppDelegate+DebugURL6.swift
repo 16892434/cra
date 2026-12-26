@@ -201,12 +201,21 @@ extension AppDelegate {
             func point(_ b: ToolbarGlyphButton) -> NSPoint {
                 b.convert(NSPoint(x: b.bounds.midX, y: b.bounds.midY), to: nil)
             }
-            if let pair = dict["dragPin"]?.split(separator: ",").map(String.init), pair.count == 2,
+            if let pair = dict["dragPin"]?.split(separator: ",").map(String.init), (2...3).contains(pair.count),
                let source = buttons.first(where: { $0.pinIdentity?()?.id == pair[0] }) {
                 let from = point(source)
                 let target = buttons.first { $0.superview === source.superview && $0.pinIdentity?()?.id == pair[1] }
                 if pair[1] == "cancel" || target != nil {
-                    let to = target.map(point) ?? NSPoint(x: root.bounds.midX, y: root.bounds.midY)
+                    var to = target.map(point) ?? NSPoint(x: root.bounds.midX, y: root.bounds.midY)
+                    if pair.count == 3, pair[2] == "gap", let target, let parent = target.superview,
+                       let neighbor = buttons.filter({ $0.superview === parent && $0 !== target
+                           && abs($0.frame.midY - target.frame.midY) < 1 && $0.frame.midX < target.frame.midX })
+                           .max(by: { $0.frame.midX < $1.frame.midX }) {
+                        let gap = target.frame.minX - neighbor.frame.maxX
+                        if gap > 0 {
+                            to = parent.convert(NSPoint(x: target.frame.minX - gap / 4, y: target.frame.midY), to: nil)
+                        } else { CraLog.note("pin drag: missing gap") }
+                    } else if pair.count == 3 { CraLog.note("pin drag: missing gap") }
                     TestGesture.drag(from: from, by: NSPoint(x: to.x - from.x, y: to.y - from.y), steps: 12, in: w)
                 } else { CraLog.note("pin drag: missing target") }
             } else if let pair = dict["pinKey"]?.split(separator: ",").map(String.init), pair.count == 2,
