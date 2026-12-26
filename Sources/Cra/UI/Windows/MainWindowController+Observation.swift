@@ -19,6 +19,7 @@ extension MainWindowController {
             _ = store.settings
             _ = TidyTabsService.shared.modelAvailable
             _ = store.spaces
+            _ = store.openLocks
             _ = SystemAppearance.shared.isDark
             _ = TidyTabsService.shared.modelAvailable
             _ = PowerSource.shared.onBattery
@@ -35,6 +36,11 @@ extension MainWindowController {
                 self?.closeCommandBarOverAnotherTab()
             }
         }
+    }
+
+    /// For the drawn shadow: a page of this window in WebKit's own full screen, whichever tab is shown now (#2810).
+    private var pageFullScreen: DrawnShadowPlacement.PageFullScreen {
+        browsers.runtimes.values.lazy.compactMap { ($0.browser as? WebKitBrowser)?.fullscreen.forShadow }.first { $0 != .none } ?? .none
     }
 
     /// Advanced ▸ Power saving mode: a see-through window without the system shadow, always, on battery (#1068) or on a
@@ -58,6 +64,7 @@ extension MainWindowController {
         if kind == .drawn {
             let drawn = drawnShadow ?? DrawnWindowShadow(owner: w)
             drawnShadow = drawn
+            drawn.pageFullScreen = { [weak self] in self?.pageFullScreen ?? .none }
             drawn.show(active: shell.windowActive)
         } else {
             drawnShadow?.hide()
@@ -138,6 +145,9 @@ extension MainWindowController {
         if shell.focusRingColor != ring { shell.focusRingColor = ring }
         browsers.pruneMissingTabs()
         let selected = selectedTabID
+        // Before anything lists its media: a locked space's tabs have no player card (#929).
+        let locked = Set(browsers.runtimes.keys.filter { store.isLocked(item: $0) })
+        if sidebarUI.nowPlaying.locked != locked { sidebarUI.nowPlaying.locked = locked }
         // A tab or another space ends ⌘S's hide in an empty window: becoming empty again holds the sidebar open (#2297).
         if sidebarHiddenInEmptySpace != nil, selected != nil || sidebarHiddenInEmptySpace != focusedSpaceID { sidebarHiddenInEmptySpace = nil }
         // The switcher's ring goes once another tab is selected (#1526).
@@ -204,6 +214,7 @@ extension MainWindowController {
             // Arc: a tab switch puts a playing video in Picture in Picture, a space switch doesn't (#703).
             let autoPiP = AutoPictureInPictureMoment.opensOnLeaving(from: pagesShownForSpace, to: focusedSpaceID,
                                                                     alsoOnSpaceSwitch: store.settings.autoPictureInPictureOnSpaceSwitch)
+                && !store.isLocked(space: focusedSpaceID)
             // A window not in use that gets its page back leaves the keys where they are (#1499).
             browsers.show(live, focused: liveFocus,
                           focus: PageElsewhere.focusesPage(requested: focusPageOnSelectionChange && !commandBar.isOpen, windowInUse: isActiveWindow),
@@ -637,8 +648,10 @@ extension MainWindowController {
         }
         // Every row, submenus' rows too at any depth (a live folder's Pull Requests ▸ Single Sign-On ▸ Required, #1279).
         func flat(_ m: NSMenu) -> [NSMenuItem] { m.items.flatMap { [$0] + ($0.submenu.map(flat) ?? []) } }
-        for item in flat(menu) where item.title == L10n.lookup("Single Sign-On") {
-            if let requests = item.menu { CraLog.note("\(kind) \(label) requests: \(Self.menuReadout(requests))") }
+        // Its Item Limit and Time Range too (RSS and Documents, #1918).
+        let requestRows = [L10n.lookup("Single Sign-On"), L10n.lookup("Item Limit"), L10n.lookup("Time Range")]
+        for item in flat(menu) where requestRows.contains(item.title) && item.submenu != nil {
+            if let requests = item.menu, requests.items.first(where: { requestRows.contains($0.title) }) === item { CraLog.note("\(kind) \(label) requests: \(Self.menuReadout(requests))") }
             CraLog.note("\(kind) \(label) \(item.title): " + item.submenu!.items.map { $0.isSeparatorItem ? "──" : $0.title + ($0.state == .on ? " ✓" : "") }
                 .joined(separator: "|"))
         }
