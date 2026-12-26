@@ -3,3 +3,4 @@
 #2850  Tests/Scenarios/space-lock-commands.scenario  c33db316ad1a
 #2850  Tests/Scenarios/space-lock-every-page.scenario  3a614bb0d093
 #2850  Tests/Scenarios/space-lock-more-pages.scenario  19787ed1cbc1
+#2850  Tests/Scenarios/space-lock-right-space.scenario  7294e8e2d162

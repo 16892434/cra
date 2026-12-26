@@ -2208,12 +2208,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// Settings ▸ Containers ▸ Clear Data… (#1535): Chrome's Delete browsing data in a new tab in that container, in a
     /// normal window, as Clear Browsing Data opens it for the space's profile. The tab's row shows the container's colour.
     func openContainerClearData(_ id: UUID, opened: @escaping @MainActor () -> Void = {}) {
-        let (normal, space) = useContainerSpace(containerProfile: store.container(id)?.profileID)
-        unlockSpace(space) { [weak self] in
-            _ = self?.store.createTab(url: TabContainerRule.clearDataPage, in: space, select: true, window: normal.windowID, container: id)
+        let profile = store.container(id)?.profileID
+        let open = { @MainActor [weak self] in
+            guard let self else { return }
+            let (normal, space) = useContainerSpace(containerProfile: profile)
+            _ = store.createTab(url: TabContainerRule.clearDataPage, in: space, select: true, window: normal.windowID, container: id)
             opened()
             normal.showWindow(nil)
         }
+        // Only looked up until it is unlocked: refused, the window in use stays the one it was. No space yet, none is locked.
+        guard let space = store.spaceForContainerTab(window: normalWindow.windowID, make: false, containerProfile: profile) else { return open() }
+        unlockSpace(space, then: open)
     }
 
     /// Settings ▸ Profiles' pages (Clear Browsing Data, Search Settings…): Chromium's page for that profile (nil: Default),
@@ -2225,12 +2230,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// `url` in the one tab it has in `profile`, in a normal window. The space that tab is in or goes to is unlocked first
     /// (#2850), which needn't be the one in front.
     private func openSingletonPage(_ url: String, profile: String, opened: @escaping @MainActor () -> Void = {}) {
-        let window = normalWindow
-        let space = switch extensionPageTarget(url, window: window.windowID, profile: profile, singleton: true) {
-        case .select(let tab): store.spaceID(ofItem: tab) ?? window.focusedSpaceID
-        case .create(let space): space
-        }
-        unlockSpace(space) { [weak self] in
+        unlockSpace(singletonPageSpace(url, profile: profile)) { [weak self] in
             guard let self else { return }
             // Kept: closing Settings (`opened`) can put another window in use.
             let window = useNormalWindow()
@@ -2238,6 +2238,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             opened()
             window.showWindow(nil)
         }
+    }
+
+    /// The space `openSingletonPage` shows `url` in: the one its tab is in, else the one it opens in.
+    private func singletonPageSpace(_ url: String, profile: String) -> UUID {
+        let window = normalWindow
+        return switch extensionPageTarget(url, window: window.windowID, profile: profile, singleton: true) {
+        case .select(let tab): store.spaceID(ofItem: tab) ?? window.focusedSpaceID
+        case .create(let space): space
+        }
+    }
+
+    /// Open Passwords' page: the space's profile's passwords, searched for the site in front; from an incognito window,
+    /// Default's whole list in a normal one (#905).
+    private var passwordsPage: (url: String, profile: String) {
+        (PasswordManagerPage.address(forPage: main.selectedTab?.tab?.url, incognito: main.isIncognito),
+         main.isIncognito ? "Default" : store.profileDirectoryName(space: main.focusedSpace.id))
+    }
+
+    /// The space Open Passwords shows its page in, which needn't be the one in front (#2850).
+    var passwordsSpace: UUID {
+        let page = passwordsPage
+        return singletonPageSpace(page.url, profile: page.profile)
     }
 
     /// A page about to open in the normal window: a locked space there is unlocked first (#2850), and refused, nothing opens.
@@ -3806,11 +3828,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "clearCache": main.currentBrowser?.clearSiteDataAndReload(.cache)
         case "clearCookies": main.currentBrowser?.clearSiteDataAndReload(.cookies)
         case "openPasswords":
-            // The space's profile's passwords, searched for the site in front; from an incognito window, Default's whole
-            // list in a normal one (#905).
-            let page = PasswordManagerPage.address(forPage: main.selectedTab?.tab?.url, incognito: main.isIncognito)
-            let profile = main.isIncognito ? "Default" : store.profileDirectoryName(space: main.focusedSpace.id)
-            openSingletonPage(page, profile: profile)
+            let page = passwordsPage
+            openSingletonPage(page.url, profile: page.profile)
         case "clearSiteData": main.currentBrowser?.clearSiteDataAndReload(.siteData)
         // View ▸ Stop Loading while an agent's pill is up in the window: its Take Over (AgentPill).
         case "stop": if !main.takeOverFromAgent() { main.currentBrowser?.stopLoading() }

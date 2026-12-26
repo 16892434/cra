@@ -50,7 +50,7 @@ extension AppDelegate {
         guard SpaceLockCommand.asksToUnlock.contains(id), let main else { return nil }
         if id == "joinNextMeeting", LiveCalendarClient.shared.nextCall()?.meetingURL == nil { return nil }
         let staysHere = id == "joinNextMeeting" || (id == "manageExtensions" && main.isBlank)
-        let space = (staysHere ? main : normalWindow).focusedSpaceID
+        let space = id == "openPasswords" ? passwordsSpace : (staysHere ? main : normalWindow).focusedSpaceID
         return store.isLocked(space: space) ? space : nil
     }
 
