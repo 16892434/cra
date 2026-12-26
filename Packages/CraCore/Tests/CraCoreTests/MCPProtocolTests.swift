@@ -329,6 +329,35 @@ struct MCPProtocolTests {
         }
     }
 
+    @Test func emptyHostURLsAreNotNavigable() {
+        for url in [
+            "https://:443",
+            "https://user@",
+            "https://user:pass@:443/path",
+            "https://:443/path?a=1#b",
+            "http://@",
+            "http://:@",
+            "http://user:pass@",
+            "https://[]/",
+            "http://",
+            "https:///path",
+            "https://?q=1",
+            "https://#frag",
+        ] {
+            #expect(!MCPProtocol.navigable(url), "\(url) must not be navigable")
+        }
+        for url in [
+            "https://example.com",
+            "http://localhost:8080",
+            "http://[::1]:8080",
+            "http://127.0.0.1/",
+            "https://user@example.com",
+            "https://user:pass@example.com:8443/path?q=1#f",
+        ] {
+            #expect(MCPProtocol.navigable(url), "\(url) must remain navigable")
+        }
+    }
+
     @Test func envelopesRoundTrip() throws {
         let error = MCPProtocol.error(id: "request-1", code: -32602, message: "Invalid")
         let encoded = try JSONSerialization.data(withJSONObject: error)
@@ -714,6 +743,8 @@ struct MCPProtocolTests {
                 return ["action": "set", "domains": ["example.com"], "requestHeaders": ["X-Test": "1"]]
             case "browser_repl":
                 return ["code": "return 1;"]
+            case "page_wait" where key == "match":
+                return ["tabId": "id", "event": "console"]
             default:
                 return ["tabId": "id"]
             }
@@ -870,6 +901,15 @@ struct MCPProtocolTests {
         #expect(!MCPProtocol.validate(name: "folder_delete", arguments: [:]))
         #expect(MCPProtocol.problem(name: "folder_rename", arguments: ["folder": "Old", "name": "  "]) == "name must not be empty.")
         #expect(MCPProtocol.problem(name: "folder_delete", arguments: ["folder": "Old", "moveTabsToToday": "yes"]) == "moveTabsToToday must be true or false.")
+    }
+
+    @Test func tabMoveRejectsSelfAsAfterCaseInsensitively() {
+        let id = "00000000-0000-4000-8000-00000000000a"
+        #expect(MCPProtocol.problem(name: "tab_move", arguments: ["tabId": id, "after": id]) == "after must be another tab from tabs_list.")
+        #expect(MCPProtocol.problem(name: "tab_move", arguments: ["tabId": id, "after": id.uppercased(), "space": "Work"]) == "after must be another tab from tabs_list.")
+        #expect(MCPProtocol.problem(name: "tab_move", arguments: ["tabId": id, "after": "00000000-0000-4000-8000-00000000000b"]) == nil)
+        // Non-UUID tabIds stay open for MCPServer's unknownTab reply instead of turning into -32602.
+        #expect(MCPProtocol.problem(name: "tab_move", arguments: ["tabId": "id", "after": "id"]) == nil)
     }
 
     @Test func toolsListWireSizeStaysWithinBudget() throws {

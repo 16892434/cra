@@ -51,6 +51,9 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
     var serviceName = ""
     /// WebKit took the page to its own fullscreen window (Chromium's fullscreen is Cra's window).
     private(set) var isContentFullscreen = false
+    /// A page went on its way into WebKit's own full screen or out of it.
+    static let fullscreenChanged = Notification.Name("CraWebKitFullscreenChanged")
+    var fullscreen: WebKitFullscreenClose.State { webView.map(Self.fullscreenState) ?? .out }
     /// WebKit's own full-screen window while the page is in it: the web view's window once it isn't the tab's (#1651).
     var ownFullscreenWindow: NSWindow? {
         guard let w = webView?.window, w !== containerView.window else { return nil }
@@ -373,6 +376,7 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
                 MainActor.assumeIsolated {
                     self?.isContentFullscreen = web.fullscreenState != .notInFullscreen
                     self?.updateFullscreenBar(web)
+                    NotificationCenter.default.post(name: Self.fullscreenChanged, object: self)
                 }
             },
         ]
