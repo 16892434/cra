@@ -255,4 +255,32 @@ struct LiveFolderTextTests {
         let decoded = try JSONDecoder().decode(LiveFolderPluginConfiguration.self, from: encoded)
         #expect(decoded.snapshot?.items.first?.title == "")
     }
+
+    /// The iPhone's Spaces name the Mac's rows themselves: an untitled document there reads as on the Mac, not as its
+    /// site's host.
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/240"))
+    func anUntitledDocumentReadsTheSameOnTheIPhone() throws {
+        var document = SidebarDocument.fresh()
+        let container = document.spaces[0].pinnedContainerID
+        func row(_ url: String, title: String, live: String?) -> SidebarItem {
+            var item = SidebarItem.tab(url, title: title, parent: container)
+            var tab = TabData(url: url, title: title)
+            tab.liveItemURL = live
+            item.data = .tab(tab)
+            return item
+        }
+        let doc = "https://docs.google.com/document/d/abc1234567/edit"
+        let rows = [row(doc, title: "", live: doc), row(doc, title: "Settings", live: doc),
+                    row("https://example.com/page", title: "", live: doc), row("https://example.com/page", title: "", live: nil)]
+        document.items += rows
+        document.items[try #require(document.items.firstIndex { $0.id == container })].children = rows.map(\.id)
+        let folder = URL(fileURLWithPath: #filePath).appendingPathComponent("../../../../../resources/l10n").standardized
+        for (catalog, untitled) in [(L10nCatalog.load(language: "zh-Hans", from: folder), "无标题"), (L10nCatalog.load(language: "fr", from: folder), "Sans titre")] {
+            L10n.using(catalog) {
+                let expected = [untitled, "Settings", "example.com", "example.com"]
+                #expect(MobileSpaces.spaces(in: document)[0].rows.map(\.title) == expected)
+                #expect(rows.map(\.displayTitle) == expected, "and the Mac's rows agree")
+            }
+        }
+    }
 }
