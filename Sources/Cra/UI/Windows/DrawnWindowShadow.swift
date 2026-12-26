@@ -33,6 +33,12 @@ final class DrawnWindowShadow {
     private var openingObserver: NSObjectProtocol?
     /// The shadow's window went out of sight: on macOS 27 that may be Mission Control as well (#2810).
     private var unseenObserver: NSObjectProtocol?
+    /// The Space in front changed: the shadow is placed again, so it stays on none where its window isn't (#2810).
+    private var spaceObserver: NSObjectProtocol?
+
+    /// Whether a page of the window is in a full screen of its own (WebKit's), or on its way there. The window's controller
+    /// places the shadow again when that changes.
+    var pageFullScreen: () -> DrawnShadowPlacement.PageFullScreen = { .none }
 
     private struct ImageKey: Hashable {
         var active: Bool
@@ -75,6 +81,7 @@ final class DrawnWindowShadow {
     deinit {
         missionControlTimer?.invalidate()
         for o in [openingObserver, unseenObserver] { o.map(NotificationCenter.default.removeObserver) }
+        spaceObserver.map(NSWorkspace.shared.notificationCenter.removeObserver)
     }
 
     var isShown: Bool { look != nil && panel?.isVisible == true }
@@ -122,9 +129,12 @@ final class DrawnWindowShadow {
     /// the window is ordered, comes forward, goes to the Dock, or is seen again; an attached shadow (a drag) is AppKit's.
     func place() {
         guard let owner, let panel, look != nil, panel.parent !== owner else { return }
+        let page = pageFullScreen()
+        // In a page's own full screen only a window the window server lists on the screen gets its shadow back.
+        let inFront = owner.isOnActiveSpace && (page == .none || listed(owner)?.onScreen == true)
         switch DrawnShadowPlacement.of(windowShown: owner.isVisible, minimized: owner.isMiniaturized,
-                                       windowOnSpaceInFront: owner.isOnActiveSpace, shadowOnSpaceInFront: panel.isOnActiveSpace,
-                                       outForMissionControl: missionControl.isOut) {
+                                       windowOnSpaceInFront: inFront, shadowOnSpaceInFront: panel.isOnActiveSpace,
+                                       outForMissionControl: missionControl.isOut, pageFullScreen: page) {
         case .under:
             if panel.level != owner.level { panel.level = owner.level }
             Self.syncSubLevel(of: panel, to: owner)
@@ -156,10 +166,11 @@ final class DrawnWindowShadow {
     }
 
     private func askMissionControl() {
-        switch missionControl.tick(missionControl: MainWindowController.missionControlShowing()) {
+        let shrinks = windowShrinks
+        switch missionControl.tick(missionControl: shrinks || Self.missionControlListed()) {
         case .wait: return askMissionControlLater()
         case .takeOut:
-            CraLog.note("window shadow: out for Mission Control")
+            CraLog.note("window shadow: out for Mission Control" + (shrinks ? ", which shrinks the window" : ""))
             place()
             return askMissionControlLater()
         case .putBack:
@@ -172,6 +183,23 @@ final class DrawnWindowShadow {
         missionControlTimer?.invalidate()
         missionControlTimer = nil
     }
+
+    /// Whether the window server lists the window smaller than it is, as while Mission Control opens (ShadowInMissionControl).
+    private var windowShrinks: Bool {
+        guard let owner else { return false }
+        return ShadowInMissionControl.shrinks(frame: owner.frame.size, listed: listed(owner)?.frame.size)
+    }
+
+    /// `window` as the window server lists it now.
+    private func listed(_ window: NSWindow) -> WindowCoverage.Listed? {
+        guard window.windowNumber > 0 else { return nil }
+        let list = CGWindowListCopyWindowInfo([.optionIncludingWindow], CGWindowID(window.windowNumber)) as? [[String: Any]]
+        return list?.first.flatMap(WindowCoverage.Listed.init)
+    }
+
+    /// Whether Mission Control's own windows are listed. `cra://debug?missionControlListed=0` has them never listed, as on
+    /// macOS 27.4 for most of a slow swipe (#2810).
+    static var missionControlListed: () -> Bool = MainWindowController.missionControlShowing
 
     /// The user starts dragging the window: the shadow is attached for the drag, so AppKit moves it in the same frame, and
     /// taken off again once the button is up (DrawnShadowPlacement.attachedWhileDragging).
@@ -270,6 +298,14 @@ final class DrawnWindowShadow {
         return false
     }
 
+    /// For cra://debug?drawnShadowSeen: whether the window server lists the shadow's window on the screen now.
+    var seenReadout: String {
+        guard let panel, panel.windowNumber > 0 else { return "false space=none" }
+        let list = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
+        let seen = list.contains { ($0[kCGWindowNumber as String] as? Int) == panel.windowNumber }
+        return "\(seen) space=\(panel.isOnActiveSpace)"
+    }
+
     /// The appearance whose shadow is on screen, for cra://debug?drawnShadow: "dark", "light" or "none".
     var shownAppearance: String { look == nil ? "none" : imageKey.map { $0.dark ? "dark" : "light" } ?? "none" }
 
@@ -313,6 +349,9 @@ final class DrawnWindowShadow {
                 guard let self, let panel = self.panel, !panel.occlusionState.contains(.visible) else { return }
                 self.missionControlOpening(event: ShadowInMissionControl.shadowUnseen)
             }
+        }
+        spaceObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.place() }
         }
         return p
     }

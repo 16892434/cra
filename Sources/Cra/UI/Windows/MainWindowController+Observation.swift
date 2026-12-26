@@ -38,6 +38,11 @@ extension MainWindowController {
         }
     }
 
+    /// For the drawn shadow: a page of this window in WebKit's own full screen, whichever tab is shown now (#2810).
+    private var pageFullScreen: DrawnShadowPlacement.PageFullScreen {
+        browsers.runtimes.values.lazy.compactMap { ($0.browser as? WebKitBrowser)?.fullscreen.forShadow }.first { $0 != .none } ?? .none
+    }
+
     /// Advanced ▸ Power saving mode: a see-through window without the system shadow, always, on battery (#1068) or on a
     /// battery at 20% or lower (#1483).
     /// See-through is the window's own opacity, which also follows the window going inactive (ShellView.onOpacityChange).
@@ -59,6 +64,7 @@ extension MainWindowController {
         if kind == .drawn {
             let drawn = drawnShadow ?? DrawnWindowShadow(owner: w)
             drawnShadow = drawn
+            drawn.pageFullScreen = { [weak self] in self?.pageFullScreen ?? .none }
             drawn.show(active: shell.windowActive)
         } else {
             drawnShadow?.hide()
