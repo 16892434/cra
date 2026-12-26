@@ -2074,17 +2074,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 normal.showWindow(nil)
             }
         }
-        let page = { (u: String) in u.split(separator: "#", maxSplits: 1).first.map(String.init) ?? u }
-        let space = { (id: UUID) in ExtensionPagePlacement.Space(id: id, profile: self.store.profileDirectoryName(space: id)) }
-        let open = store.allTabs().compactMap { t -> (tab: UUID, space: UUID)? in
-            guard t.tab.map({ page($0.url) == page(url) }) == true, let sid = store.spaceID(ofItem: t.id) else { return nil }
-            return (t.id, sid)
-        }
-        let target = ExtensionPagePlacement.target(
-            focused: space(store.focusedSpaceID(window: window)),
-            spaces: store.orderedSpaces.filter { !store.isIncognito(space: $0.id) }.map { space($0.id) },
-            profile: profile, openTabs: open, containerTabs: Set(open.map(\.tab).filter { store.container(ofItem: $0) != nil }),
-            singleton: singleton || ExtensionStore.shared.optionsPageOwner(url) != nil)
+        let target = extensionPageTarget(url, window: window, profile: profile, singleton: singleton)
         let forward = ExtensionPagePlacement.comesForward(target, focused: store.focusedSpaceID(window: window),
                                                           spaceOfTab: { self.store.spaceID(ofItem: $0) }, askedByCra: askedByCra)
         if !forward { CraLog.note("extension page for another space: opened behind, the window stays") }
@@ -2095,6 +2085,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case .create(let sid):
             return (store.createTab(url: url, in: sid, select: select && forward, window: window).id, window, forward)
         }
+    }
+
+    /// Where `openExtensionPage` puts the page: the open tab it selects, or the space its new tab goes to.
+    private func extensionPageTarget(_ url: String, window: UUID, profile: String?, singleton: Bool) -> ExtensionPagePlacement.Target {
+        let page = { (u: String) in u.split(separator: "#", maxSplits: 1).first.map(String.init) ?? u }
+        let space = { (id: UUID) in ExtensionPagePlacement.Space(id: id, profile: self.store.profileDirectoryName(space: id)) }
+        let open = store.allTabs().compactMap { t -> (tab: UUID, space: UUID)? in
+            guard t.tab.map({ page($0.url) == page(url) }) == true, let sid = store.spaceID(ofItem: t.id) else { return nil }
+            return (t.id, sid)
+        }
+        return ExtensionPagePlacement.target(
+            focused: space(store.focusedSpaceID(window: window)),
+            spaces: store.orderedSpaces.filter { !store.isIncognito(space: $0.id) }.map { space($0.id) },
+            profile: profile, openTabs: open, containerTabs: Set(open.map(\.tab).filter { store.container(ofItem: $0) != nil }),
+            singleton: singleton || ExtensionStore.shared.optionsPageOwner(url) != nil)
     }
 
     /// The window links from other apps, the Library and Little Windows go to: the
@@ -2113,12 +2118,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             CraLog.note("crx install: \(file.lastPathComponent): \(why)")
             return why
         }
-        let window = useNormalWindow()
-        settingsWindow?.close()
-        window.showWindow(nil)
-        let tab = store.createTab(url: "chrome://extensions", select: true, window: window.windowID)
-        CraLog.note("crx install: \(file.lastPathComponent): opening chrome://extensions")
-        dropCrxWhenReady(file, tab: tab.id, in: window, tries: 0)
+        inUnlockedNormalWindow { [weak self] window in
+            guard let self else { return }
+            settingsWindow?.close()
+            window.showWindow(nil)
+            let tab = store.createTab(url: "chrome://extensions", select: true, window: window.windowID)
+            CraLog.note("crx install: \(file.lastPathComponent): opening chrome://extensions")
+            dropCrxWhenReady(file, tab: tab.id, in: window, tries: 0)
+        }
         return nil
     }
 
@@ -2165,11 +2172,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     @discardableResult
     func useNormalWindow() -> MainWindowController {
-        if main.isStandalone, let normal = mainWindows.first(where: { $0.windowID == store.lastNormalWindowID })
-            ?? mainWindows.first(where: { !$0.isStandalone }) {
-            store.activeWindowID = normal.windowID
-        }
+        if main.isStandalone { store.activeWindowID = normalWindow.windowID }
         return main
+    }
+
+    /// The window `useNormalWindow` goes to: the one in front unless that is an incognito or Blank Window and there is another.
+    var normalWindow: MainWindowController {
+        guard main.isStandalone else { return main }
+        return mainWindows.first { $0.windowID == store.lastNormalWindowID } ?? mainWindows.first { !$0.isStandalone } ?? main
     }
 
     /// A link from another app (#1930): the normal window in use, unless it is on a macOS desktop the user has left and
@@ -2197,18 +2207,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     /// Settings ▸ Containers ▸ Clear Data… (#1535): Chrome's Delete browsing data in a new tab in that container, in a
     /// normal window, as Clear Browsing Data opens it for the space's profile. The tab's row shows the container's colour.
-    func openContainerClearData(_ id: UUID) {
+    func openContainerClearData(_ id: UUID, opened: @escaping @MainActor () -> Void = {}) {
         let (normal, space) = useContainerSpace(containerProfile: store.container(id)?.profileID)
-        _ = store.createTab(url: TabContainerRule.clearDataPage, in: space, select: true, window: normal.windowID, container: id)
-        normal.showWindow(nil)
+        unlockSpace(space) { [weak self] in
+            _ = self?.store.createTab(url: TabContainerRule.clearDataPage, in: space, select: true, window: normal.windowID, container: id)
+            opened()
+            normal.showWindow(nil)
+        }
     }
 
     /// Settings ▸ Profiles' pages (Clear Browsing Data, Search Settings…): Chromium's page for that profile (nil: Default),
-    /// one tab of it per profile, in a normal window, which comes back for the caller to show.
-    func openProfilePage(_ url: String, profileID: UUID?) -> MainWindowController {
-        let window = useNormalWindow()
-        openExtensionPage(url, window: window.windowID, profile: store.profile(profileID)?.directoryName ?? "Default", singleton: true)
-        return window
+    /// one tab of it per profile, in a normal window. `opened` runs before that window comes forward.
+    func openProfilePage(_ url: String, profileID: UUID?, opened: @escaping @MainActor () -> Void = {}) {
+        openSingletonPage(url, profile: store.profile(profileID)?.directoryName ?? "Default", opened: opened)
+    }
+
+    /// `url` in the one tab it has in `profile`, in a normal window. The space that tab is in or goes to is unlocked first
+    /// (#2850), which needn't be the one in front.
+    private func openSingletonPage(_ url: String, profile: String, opened: @escaping @MainActor () -> Void = {}) {
+        let window = normalWindow
+        let space = switch extensionPageTarget(url, window: window.windowID, profile: profile, singleton: true) {
+        case .select(let tab): store.spaceID(ofItem: tab) ?? window.focusedSpaceID
+        case .create(let space): space
+        }
+        unlockSpace(space) { [weak self] in
+            guard let self else { return }
+            // Kept: closing Settings (`opened`) can put another window in use.
+            let window = useNormalWindow()
+            openExtensionPage(url, window: window.windowID, profile: profile, singleton: true)
+            opened()
+            window.showWindow(nil)
+        }
+    }
+
+    /// A page about to open in the normal window: a locked space there is unlocked first (#2850), and refused, nothing opens.
+    private func inUnlockedNormalWindow(_ open: @escaping @MainActor (MainWindowController) -> Void) {
+        unlockSpace(normalWindow.focusedSpaceID) { [weak self] in
+            if let self { open(useNormalWindow()) }
+        }
     }
 
     /// The normal window and the space on the container's profile (nil: Default) a tab opened straight into a container
@@ -2795,7 +2831,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // The menu bar's Tabs rows can act only when there is something to act on (CraCore TabsMenu, #622).
         if let id = item.representedObject as? String, item.menu === tabsMenu, let state = tabsMenuState(id) {
             if let title = state.title, item.title != title { item.title = title }
-            return state.enabled
+            return state.enabled && !waitsForUnlock(id)
         }
         // Behind the lock of a locked space nothing new would show (#929).
         if let id = item.representedObject as? String, waitsForUnlock(id) { return false }
@@ -3111,7 +3147,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             NSApp.sendAction(#selector(NSText.paste(_:)), to: nil, from: nil)
         case .open(let text):
             CraLog.note("paste and go: \(main.isAddress(text) ? "address" : "search")")
-            main.sidebarActions.openTyped(text)
+            // What was copied when the keys were pressed, whatever is copied while macOS asks (#2850).
+            unlockSpace(main.focusedSpaceID) { main.sidebarActions.openTyped(text) }
         case .nothing:
             CraLog.note("paste and go: nothing to open")
             NSSound.beep()
@@ -3510,7 +3547,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         main.sidebarUI.renamingID = group
     }
 
-    func perform(_ id: String) {
+    /// `unlocked`: it asked to unlock the space first, and was counted as used then.
+    func perform(_ id: String, unlocked: Bool = false) {
         // A Use Both press the page left alone comes back by OnKeyEvent or, redispatched by Chromium,
         // through the menu bar: either way it ends here, so the page didn't keep it (#374).
         if useBoth.pageLeft(id) { dropUseBothToast(id) }
@@ -3527,7 +3565,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             dialog.close()
             return
         }
-        store.recordCommandUse(id)
+        if !unlocked { store.recordCommandUse(id) }
         // A shortcut that moves the window to another tab closes the command bar over it, as Arc's does when the
         // focus moves (#1428): ⌘Y, ⌘1, ⌃Tab. One that works in the bar keeps it, and so does a space switch, which
         // the bar follows (#721; CommandBarShortcut).
@@ -3585,6 +3623,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // A key Little Window takes the page/window actions first (⌘W, ⌘L, ⌘R…).
         if let little = keyLittleWindow, little.handle(action: id) { return }
         if waitsForUnlock(id) { return NSSound.beep() }
+        if let space = lockedSpaceForPage(of: id) {
+            return unlockSpace(space) { [weak self] in self?.perform(id, unlocked: true) }
+        }
         if let entry = LiveFolderPluginStore.shared.entry(forCommand: id) {
             guard !main.isStandalone else { return }
             SidebarMenus.addPluginFolder(entry, space: store.focusedSpace.id, store: store, window: main.window)
@@ -3769,9 +3810,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // list in a normal one (#905).
             let page = PasswordManagerPage.address(forPage: main.selectedTab?.tab?.url, incognito: main.isIncognito)
             let profile = main.isIncognito ? "Default" : store.profileDirectoryName(space: main.focusedSpace.id)
-            let window = useNormalWindow()
-            openExtensionPage(page, window: window.windowID, profile: profile, singleton: true)
-            window.showWindow(nil)
+            openSingletonPage(page, profile: profile)
         case "clearSiteData": main.currentBrowser?.clearSiteDataAndReload(.siteData)
         // View ▸ Stop Loading while an agent's pill is up in the window: its Take Over (AgentPill).
         case "stop": if !main.takeOverFromAgent() { main.currentBrowser?.stopLoading() }
@@ -4024,10 +4063,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     var debugSettingsPane: String? { settingsWindow?.isVisible == true ? settingsController?.debugPane : nil }
 
     /// A page opened in a new tab of a normal window, from a Little Window too.
-    func openInNormalWindow(_ url: String) {
-        let window = useNormalWindow()
-        _ = store.createTab(url: url, select: true, window: window.windowID)
-        window.showWindow(nil)
+    func openInNormalWindow(_ url: String, opened: @escaping @MainActor () -> Void = {}) {
+        inUnlockedNormalWindow { [weak self] window in
+            _ = self?.store.createTab(url: url, select: true, window: window.windowID)
+            opened()
+            window.showWindow(nil)
+        }
     }
 
     func showSettingsWindow() {
@@ -4043,23 +4084,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                     }
                 },
                 openURL: { [weak self] url in
-                    guard let self else { return }
-                    self.useNormalWindow()
-                    _ = self.store.createTab(url: url, select: true)
-                    self.settingsWindow?.close()
-                    self.main.showWindow(nil)
+                    self?.openInNormalWindow(url) { [weak self] in self?.settingsWindow?.close() }
                 },
                 openProfilePage: { [weak self] url, profileID in
-                    guard let self else { return }
-                    let window = self.openProfilePage(url, profileID: profileID)
-                    self.settingsWindow?.close()
-                    window.showWindow(nil)
+                    self?.openProfilePage(url, profileID: profileID) { [weak self] in self?.settingsWindow?.close() }
                 },
                 installCrx: { [weak self] url in self?.installCrx(url) },
                 clearContainerData: { [weak self] id in
-                    guard let self else { return }
-                    self.openContainerClearData(id)
-                    self.settingsWindow?.close()
+                    self?.openContainerClearData(id) { [weak self] in self?.settingsWindow?.close() }
                 },
                 exportDiagnostics: { [weak self] in self?.exportDiagnostics() },
                 newProfile: { [weak self] in
@@ -4294,9 +4326,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// Help menu links open as a tab in the normal window in use, like Arc's.
     @objc private func openHelpLink(_ sender: NSMenuItem) {
         guard let url = sender.representedObject as? String else { return }
-        useNormalWindow()
-        store.createTab(url: url, select: true)
-        main.showWindow(nil)
+        openInNormalWindow(url)
     }
 
     /// A zip of logs and page state for a bug report (Diagnostics.swift).

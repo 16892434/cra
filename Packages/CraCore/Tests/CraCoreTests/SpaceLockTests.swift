@@ -166,10 +166,24 @@ struct SpaceLockTests {
             #expect(SpaceLockCommand.offers(SpaceLockCommand.remove, state: state, standalone: false) == (state != .off))
             #expect(!SpaceLockCommand.offers(SpaceLockCommand.remove, state: state, standalone: true))
             #expect(SpaceLockCommand.offers("newFolder", state: state, standalone: true))
-            for id in ["newFolder", "newEasel", "newDocument", "changeProfile"] {
+            for id in ["newFolder", "newEasel", "newDocument", "changeProfile", "resetSpaceTabs"] {
                 #expect(SpaceLockCommand.offers(id, state: state, standalone: false) == (state != .locked))
             }
             #expect(SpaceLockCommand.offers("newTab", state: state, standalone: false))
+        }
+    }
+
+    /// A command that opens a page asks to unlock the space and then runs, so it stays offered. None is also one that waits.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2850")) func whatOpensAPageAsksToUnlock() {
+        let pages = [HistoryPage.action, "openPasswords", "manageExtensions", "languageSettings", "clearBrowsingData", "releaseNotes",
+                     "joinNextMeeting"]
+        for id in pages {
+            #expect(SpaceLockCommand.asksToUnlock.contains(id), "\(id)")
+            #expect(SpaceLockCommand.offers(id, state: .locked, standalone: false), "\(id)")
+        }
+        #expect(SpaceLockCommand.asksToUnlock.isDisjoint(with: SpaceLockCommand.waitForUnlock))
+        for id in ["newTab", "editURL", "nextSpace", "settings", SpaceLockCommand.toggle] {
+            #expect(!SpaceLockCommand.asksToUnlock.contains(id), "\(id)")
         }
     }
 }
