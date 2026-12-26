@@ -9,6 +9,7 @@
 //                   window's display, as cra://debug?littleFrame=), clear of Cra's window: Slack beside it (#659)
 // With CRA_COVER_RESTART=1 it first restarts itself in place (execv), as Discord does after an update: macOS then
 // reports its process id as -1 (NSRunningApplication.processIdentifier), and it prints "restarted: pid=<that>" (#2570).
+// With CRA_COVER_DOCK=1 it has a Dock icon, as an app needs for a stage of its own in Stage Manager.
 // It is the app a link is clicked in (Slack): once Cra hands it the front (cra://debug?yieldTo=<its pid>), SIGUSR1
 // hands the front back to Cra, as LaunchServices brings Cra forward for a link clicked in Slack, before the link
 // arrives. macOS lets only the app in front do that. Built by scripts/scenario.sh's `cover` lines.
@@ -51,7 +52,9 @@ int main(int argc, const char* argv[]) {
     if (argc < 2) { fprintf(stderr, "usage: cover <pid> [front | x,y,w,h]\n"); return 2; }
     pid_t pid = atoi(argv[1]);
     NSApplication* app = [NSApplication sharedApplication];
-    [app setActivationPolicy:NSApplicationActivationPolicyAccessory];
+    // Stage Manager gives a stage only to an app with a Dock icon.
+    BOOL dock = getenv("CRA_COVER_DOCK") != NULL;
+    [app setActivationPolicy:dock ? NSApplicationActivationPolicyRegular : NSApplicationActivationPolicyAccessory];
     const char* restart = getenv("CRA_COVER_RESTART");
     if (restart && strcmp(restart, "1") == 0) {
       // Known to LaunchServices first: the process id it has is the one that goes.

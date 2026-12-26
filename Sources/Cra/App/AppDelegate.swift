@@ -143,8 +143,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
             let globalSettings = UserDefaults.standard.persistentDomain(forName: UserDefaults.globalDomain)
             let switchesSpace = globalSettings?["AppleSpacesSwitchOnActivate"] as? Bool
+            let inStrip = StackedWindow.inStageManagersStrip(StackedWindow.onScreen())
+            if !inStrip.isEmpty { CraLog.note("pip: \(inStrip.count) of Cra's windows in Stage Manager's strip") }
             return PictureInPictureFront.preventsPiPActivation(hasWindowOnAnotherSpace: !elsewhere.isEmpty,
                                                                hasFullscreenWindowOnAnotherSpace: fullscreen,
+                                                               hasWindowInStageManagersStrip: !inStrip.isEmpty,
                                                                switchesSpaceOnActivation: switchesSpace,
                                                                leftButton: leftButton)
         }
@@ -1246,19 +1249,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// AppKit raised them, before the window server shows them, so only the Little Window comes up (#607). A link that
     /// opens in a space shows its browser window itself (openExternalURL).
     private func keepWindowsBehindForLink() {
-        let event = NSApp.currentEvent
+        let flags = activationFlags
         let debugLink = debugLinkOnComingForward
         debugLinkOnComingForward = nil
-        let activated = event?.type == .appKitDefined && event?.subtype == .applicationActivated
-        let flags = debugLink != nil ? 0x440 : activated ? event?.data2 ?? 0 : 0
         // The window server is asked only for an activation that says a link is coming.
         let missionControl = LittleWindowRaise.comesForwardForLink(activationFlags: flags) && MainWindowController.missionControlShowing()
         if missionControl { CraLog.note("coming forward from Mission Control: the window picked stays in front") }
         guard LittleWindowRaise.staysBehindForLink(activationFlags: flags, missionControl: missionControl),
               let before = beforeComingForward else { return }
-        let sizes = Dictionary(NSApp.windows.filter(\.isVisible).map { ($0.windowNumber, $0.frame.size) }, uniquingKeysWith: { first, _ in first })
         if let pointer = CGEvent(source: nil)?.location,
-           LittleWindowRaise.pickedInStageManager(pointer: pointer, stack: before.stack, realSizes: sizes, pid: getpid()) {
+           LittleWindowRaise.pickedInStageManager(pointer: pointer, stack: before.stack, realSizes: StackedWindow.realSizes(), pid: getpid()) {
             CraLog.note("coming forward from Stage Manager: the window picked stays in front")
             return
         }
@@ -1270,6 +1270,65 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if debugLink != "1" { awaitLink(behind: behind.numbers) }
     }
 
+    /// The flags of AppKit's activation event as Cra comes forward (LittleWindowRaise.comesForwardForLink), 0 without one.
+    private var activationFlags: Int {
+        if debugLinkOnComingForward != nil { return 0x440 }
+        guard let event = NSApp.currentEvent, event.type == .appKitDefined, event.subtype == .applicationActivated else { return 0 }
+        return event.data2
+    }
+
+    /// Cra's windows taken out of Stage Manager's strip while Cra comes forward for a Little Window, front to back.
+    private var outOfStrip: [NSWindow] = []
+    /// Brings them back should no Little Window come up after all, or close at once: none is left out.
+    private var stripReturn: DispatchWorkItem?
+
+    /// A window of Cra's waits in Stage Manager's strip while another app has the stage.
+    var hasWindowInStageManagersStrip: Bool {
+        !outOfStrip.isEmpty || !StackedWindow.inStageManagersStrip(StackedWindow.onScreen()).isEmpty
+    }
+
+    /// As Cra begins to come forward for a link, before macOS brings its window onto the stage in place of the app the link
+    /// was clicked in (LittleWindowRaise.outOfStripForLink).
+    private func takeWindowsOutOfStripForLink(stack: [StackedWindow]) {
+        let flags = activationFlags
+        guard outOfStrip.isEmpty, LittleWindowRaise.comesForwardForLink(activationFlags: flags) else { return }
+        let numbers = LittleWindowRaise.outOfStripForLink(
+            activationFlags: flags, missionControl: MainWindowController.missionControlShowing(), pointer: CGEvent(source: nil)?.location,
+            stack: stack, realSizes: StackedWindow.realSizes(), pid: getpid(), stageManagerOn: StageManager.isOn)
+        takeOutOfStrip(numbers)
+    }
+
+    private func takeOutOfStrip(_ numbers: [Int]) {
+        outOfStrip = numbers.compactMap { n in NSApp.windows.first { $0.windowNumber == n } }
+            .filter { $0.parent == nil && $0.sheetParent == nil && ($0.canBecomeKey || $0.canBecomeMain) }
+        guard !outOfStrip.isEmpty else { return }
+        CraLog.note("coming forward for a link: \(outOfStrip.count) out of Stage Manager's strip")
+        for w in outOfStrip {
+            (w as? CraWindow)?.isOutForLittleWindow = true
+            w.orderOut(nil)
+        }
+        let back = DispatchWorkItem { [weak self] in self?.putWindowsBackInStrip() }
+        stripReturn = back
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2, execute: back)
+    }
+
+    /// Back in the strip, in their order, once the Little Window is up; `inFront`: onto the stage instead, for a link that
+    /// opens in the browser window or one that never came. The window with the keyboard keeps it.
+    func putWindowsBackInStrip(inFront: Bool = false) {
+        guard !outOfStrip.isEmpty else { return }
+        let windows = outOfStrip, key = NSApp.keyWindow
+        outOfStrip = []
+        stripReturn?.cancel()
+        stripReturn = nil
+        for w in windows {
+            (w as? CraWindow)?.isOutForLittleWindow = false
+            // One the link has shown meanwhile (a boost's, asked about over it) stays where it is.
+            if !w.isVisible { w.orderBack(nil) }
+        }
+        CraLog.note("coming forward for a Little Window: \(windows.count) back \(inFront ? "on Stage Manager's stage" : "in Stage Manager's strip")")
+        if inFront { windows.first?.makeKeyAndOrderFront(nil) } else if let key, NSApp.keyWindow !== key { key.makeKey() }
+    }
+
     /// The flag said a link was coming. When none does, Cra came forward for itself (a window switcher's pick),
     /// and the window with the keyboard comes back in front of the app it was put behind (#2596).
     private func awaitLink(behind: [Int]) {
@@ -1277,6 +1336,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         let wait = DispatchWorkItem { [weak self] in
             guard let self else { return }
             linkAwaited = nil
+            if !outOfStrip.isEmpty { return putWindowsBackInStrip(inFront: NSApp.isActive) }
             var key = NSApp.keyWindow ?? NSApp.mainWindow
             while let parent = key?.parent ?? key?.sheetParent { key = parent }
             guard let key, LittleWindowRaise.comesBackWithoutLink(craActive: NSApp.isActive,
@@ -1341,6 +1401,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func applicationWillBecomeActive(_ notification: Notification) {
         beforeComingForward = BeforeComingForward(at: store.clock.now, stack: StackedWindow.onScreen(), window: store.lastNormalWindowID)
         comingForward = true
+        if let before = beforeComingForward { takeWindowsOutOfStripForLink(stack: before.stack) }
         if debugKeyOnComingForward {
             debugKeyOnComingForward = false
             if debugKeyOnComingForwardWindow == nil { main?.window?.makeKey() }
@@ -1731,7 +1792,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         useNormalWindowOnShowingDesktop(onScreen: before?.stack ?? StackedWindow.onScreen())
         // Arc's Air Traffic Control: the first matching route, else the default
         // ("Links from other apps open in Little Arc").
-        switch store.settings.destination(forExternalURL: url) {
+        let destination = store.settings.destination(forExternalURL: url)
+        if case .littleWindow = destination {} else { putWindowsBackInStrip(inFront: true) }
+        switch destination {
         case .littleWindow(let space):
             // #258: the route's space names the page's profile and where ⌘O sends it.
             openLittleWindow(url: url, space: openableSpace(space), fromOtherApp: true)

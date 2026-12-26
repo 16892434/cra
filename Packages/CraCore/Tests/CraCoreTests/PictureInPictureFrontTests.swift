@@ -75,6 +75,25 @@ struct PictureInPictureFrontTests {
                                                              switchesSpaceOnActivation: nil, leftButton: true))
     }
 
+    /// Stage Manager on, Cra's browser window in the strip beside the app in use (SARRAF on Discord, 1.0.4, 23 Dec 2026): a
+    /// press brought Cra forward, and macOS put its browser window on the stage in that app's place. Only WindowManager's
+    /// picture of it covers a thumbnail, and going back behind that keeps nothing in the strip. The press leaves Cra behind.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1411"), .bug("https://github.com/crabrowser/cra/issues/2888"))
+    func aPressWithTheBrowserWindowInStageManagersStripLeavesCraBehind() {
+        let stack = LittleWindowRaiseTests.stage(), sizes = LittleWindowRaiseTests.realSizes, cra = LittleWindowRaiseTests.cra
+        let behind = PictureInPictureFront.putBehind([.init(number: 10, shown: true, attached: false, takesKeys: true)], stack: stack, pid: cra)
+        #expect(!behind.contains { $0.anchor == 30 })
+        for left in [false, true] {
+            #expect(PictureInPictureFront.preventsPiPActivation(
+                hasWindowOnAnotherSpace: false, hasFullscreenWindowOnAnotherSpace: false,
+                hasWindowInStageManagersStrip: !LittleWindowRaise.inStageManagersStrip(stack, realSizes: sizes, pid: cra, stageManagerOn: true).isEmpty,
+                switchesSpaceOnActivation: false, leftButton: left))
+        }
+        var front = PictureInPictureFront()
+        #expect(front.pressed(craActive: false, browserWindowElsewhere: true) == .stayBehind)
+        #expect(!front.inFrontForWindow)
+    }
+
     /// ⌘⇥ back to Cra in full screen on another Space with its video in Picture in Picture: the browser window comes
     /// forward (macOS took the window on every Space for Cra's and left the desktop on screen). A press on the Picture
     /// in Picture window, another Cra window on screen, no video out or no window elsewhere: macOS decides, as before.

@@ -79,6 +79,9 @@
 #   cover restarted             the same app as `cover`, restarted in place first, as Discord does after an update: macOS
 #                               reports its process id as -1 from then on (#2570)
 #   cover link                  that app, once in front, brings Cra forward, as for a link clicked in it (#607)
+#   cover stage                 the same app as `cover`, one with a Dock icon, which Stage Manager gives a stage of its own
+#   stage on                    Stage Manager on, for every app, until the scenario ends (requires screen): only on GitHub's
+#                               virtual Mac (CRA_SCENARIO_VM=1), or with CRA_SCENARIO_STAGE=1
 #   bystander                   a second app's window over the browser window, as `cover`, that nothing brings forward:
 #                               the app in use on the browser window's display while a link comes from Slack (#659)
 #   click little-close          a real click (through the window server, scripts/hid-click/click.m) on the newest
@@ -95,6 +98,7 @@
 #                               copy in front (requires screen) (#2810)
 #   app previous                a real ⌘⇥ the same way, back to the app before the one in front: the copy, after `cover`
 #                               took the front from it (requires screen) (#1280)
+#   app little-window           a real ⌥⌘N the same way, with another app (`cover`) in front (requires screen) (#607)
 #   window next                 a real ⌘` the same way, with the copy in front: AppKit moves the keyboard to its next
 #                               window in the cycle (requires screen) (#1051)
 #   app front                   the copy comes forward from outside (scripts/front-app/front.m), as a click on its Dock icon
@@ -398,6 +402,9 @@ if why=$(layer_backdrop_reason "$FILE"); then
 fi
 if why=$(older_macos_reason "$FILE"); then
   echo "$NAME: skipped on macOS $(sw_vers -productVersion) ($why)"; exit 0
+fi
+if why=$(stage_manager_reason "$FILE"); then
+  echo "$NAME: skipped ($why)"; exit 0
 fi
 if grep -q '^requires screen' "$FILE" && [ "${CRA_SCENARIO_SCREEN:-}" != "1" ]; then
   echo "$NAME: skipped (takes over the screen; CRA_SCENARIO_SCREEN=1 runs it)"; exit 0
@@ -719,7 +726,19 @@ PID=$!
 grep -q '^hold-fds' "$FILE" && exec 3<&- 4<&-
 PIDS+=("$PID")
 
+# Stage Manager as it was before a `stage on`: on, off, or never set.
+STAGE_BEFORE=""
+stage_back() {
+  case "$STAGE_BEFORE" in
+    "") return ;;
+    unset) defaults delete com.apple.WindowManager GloballyEnabled ;;
+    *) defaults write com.apple.WindowManager GloballyEnabled -bool "$STAGE_BEFORE" ;;
+  esac
+  STAGE_BEFORE=""
+}
+
 cleanup() {
+  stage_back
   [ -n "$LAUNCH_SLOT" ] && rmdir "$LAUNCH_SLOT" 2>/dev/null
   for p in "${PIDS[@]}"; do kill -KILL "$p" 2>/dev/null; done
   # Waited for, so bash reaps them quietly: unwaited, its "Terminated: 15" line came after the scenario's result.
@@ -926,6 +945,7 @@ while IFS= read -r raw || [ -n "$raw" ]; do
       if [ ! -x "$OUT/cover" ]; then problem "the cover window did not build (cover-build.log)"
       else
         if [ "${2:-}" = "at" ]; then "$OUT/cover" "$PID" "$3" >"$OUT/cover.log" 2>&1 & COVER=$!
+        elif [ "${2:-}" = "stage" ]; then CRA_COVER_DOCK=1 "$OUT/cover" "$PID" >"$OUT/cover.log" 2>&1 & COVER=$!
         elif [ "${2:-}" = "front" ]; then "$OUT/cover" "$PID" front >"$OUT/cover.log" 2>&1 & COVER=$!
         elif [ "${2:-}" = "app" ]; then "$OUT/cover" "$(pgrep -f "$(basename "$DATA")/home/Applications/.*app_mode_loader" | head -1)" >"$OUT/cover.log" 2>&1 & COVER=$!
         elif [ "${2:-}" = "restarted" ]; then CRA_COVER_RESTART=1 "$OUT/cover" "$PID" >"$OUT/cover.log" 2>&1 & COVER=$!
@@ -960,6 +980,16 @@ while IFS= read -r raw || [ -n "$raw" ]; do
       elif [ "${BASH_REMATCH[2]}" -lt 80 ]; then problem "live blur ${2:-}: the stripes beside the window weren't recorded ($out)"
       elif [ "${BASH_REMATCH[1]}" -ge 5 ]; then problem "live blur ${2:-}: the window behind shows sharp through the sidebar ($out)"
       fi ;;
+    stage)
+      [ "${2:-}" = on ] || { problem "stage: unknown move ${2:-}"; continue; }
+      grep -q '^requires screen' "$FILE" || { problem "stage: needs a scenario that requires the screen"; continue; }
+      if [ -z "$STAGE_BEFORE" ]; then
+        case "$(defaults read com.apple.WindowManager GloballyEnabled 2>/dev/null)" in
+          1) STAGE_BEFORE=true ;; 0) STAGE_BEFORE=false ;; *) STAGE_BEFORE=unset ;;
+        esac
+      fi
+      defaults write com.apple.WindowManager GloballyEnabled -bool true
+      sleep 2 ;;
     bystander)
       helper cover cover-build.log "$ROOT/scripts/cover-window/cover.m" clang -fobjc-arc -framework AppKit
       if [ ! -x "$OUT/cover" ]; then problem "the cover window did not build (cover-build.log)"
@@ -973,7 +1003,7 @@ while IFS= read -r raw || [ -n "$raw" ]; do
         fi
       fi ;;
     app)
-      [ "${2:-}" = front ] || [ "${2:-}" = previous ] || [ "${2:-}" = dock ] || [ "${2:-}" = panel ] || { problem "app: unknown move ${2:-}"; continue; }
+      [ "${2:-}" = front ] || [ "${2:-}" = previous ] || [ "${2:-}" = dock ] || [ "${2:-}" = panel ] || [ "${2:-}" = little-window ] || { problem "app: unknown move ${2:-}"; continue; }
       grep -q '^requires screen' "$FILE" || { problem "app: needs a scenario that requires the screen"; continue; }
       if [ "$2" = panel ] && [ "${3:-}" = close ]; then
         [ -n "${PANEL:-}" ] || { problem "app panel close: no panel"; continue; }
@@ -1011,7 +1041,8 @@ while IFS= read -r raw || [ -n "$raw" ]; do
       fi
       helper key key-build.log "$ROOT/scripts/hid-key/key.m" clang -fobjc-arc -framework AppKit -framework ApplicationServices
       [ -x "$OUT/key" ] || { problem "the key helper did not build (key-build.log)"; continue; }
-      out=$("$OUT/key" previous-app "$PID") || problem "app previous: $out"
+      press=previous-app; [ "$2" = little-window ] && press=little-window
+      out=$("$OUT/key" "$press" "$PID") || problem "app $2: $out"
       echo "  $out" ;;
     window)
       # window next (#1051): a real ⌘` through the window server, with the copy in front: AppKit's own window cycle.

@@ -95,7 +95,8 @@ final class PictureInPictureChrome {
     /// Another Space has come on screen, with a video out: the browser windows look whether they are back (#2394).
     var spaceChanged: (() -> Void)?
 
-    /// Whether activating for this click risks taking the user off the current desktop (#1275).
+    /// Whether activating for this click risks taking the user off the current desktop (#1275), or the app in use off Stage
+    /// Manager's stage.
     var desktopActivationBlocked: ((_ leftButton: Bool) -> Bool)?
 
     /// Cra came forward another way than a press on the window (⌘⇥, the Dock), with a video out and a browser window on
@@ -114,7 +115,7 @@ final class PictureInPictureChrome {
             overlay.takePlaybackFocus()
             return
         case .stayBehind:
-            CraLog.note("pip: a press on the window leaves Cra behind: a browser window is on another Space (#1275)")
+            CraLog.note("pip: a press on the window leaves Cra behind: a browser window is on another Space (#1275) or in Stage Manager's strip")
             // Give the non-activating panel a gesture responder after an explicit click.
             // Unlike bringing Cra forward, this does not ask macOS to bring the browser
             // window from its other desktop. Nothing happens on hover or on a right-click.

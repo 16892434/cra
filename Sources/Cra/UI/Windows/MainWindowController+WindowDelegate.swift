@@ -463,7 +463,9 @@ extension MainWindowController {
     func comeHomeIfBackInSight(again: Bool = true) {
         guard !isTornDown, let window, browsers.windowCovered, let leaving, leaving != .covered, !window.isKeyWindow else { return }
         let coverage = Self.coverageSnapshot(of: window, clear: clearWindowsOver).reading
-        guard leaving.comesHomeWithoutKey(now: coverage, videoWindowHasKeys: PictureInPictureChrome.shared.hasKeys) else {
+        guard leaving.comesHomeWithoutKey(now: coverage, videoWindowHasKeys: PictureInPictureChrome.shared.hasKeys,
+                                          inStageManagersStrip: StackedWindow.inStageManagersStrip(StackedWindow.onScreen())
+                                              .contains(window.windowNumber)) else {
             if again { DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.comeHomeIfBackInSight(again: false) } }
             return
         }
@@ -500,7 +502,10 @@ extension MainWindowController {
     private func startCoverageRecheck() {
         coverageRecheckWork?.cancel()
         coverageRecheck = WindowCoverage.Recheck()
-        guard !Self.screenIsLocked, !browsers.windowCovered, browsers.hasAutoPiPCandidate else { coverageRecheckWork = nil; return }
+        guard !Self.screenIsLocked, !browsers.windowCovered, browsers.hasAutoPiPCandidate, (window as? CraWindow)?.isOutForLittleWindow != true else {
+            coverageRecheckWork = nil
+            return
+        }
         if NSApp.isHidden {
             coverageRecheckWork = nil
             CraLog.note("window coverage look 1: Cra hidden, not on screen")
@@ -552,6 +557,7 @@ extension MainWindowController {
     /// (#533): the windows in front decide (WindowCoverage).
     private func leaveIfCovered(settled: Bool = false) {
         guard let window, !window.isKeyWindow, !window.occlusionState.contains(.visible), !Self.screenIsLocked, !NSApp.isHidden,
+              (window as? CraWindow)?.isOutForLittleWindow != true,
               !browsers.windowCovered, browsers.hasAutoPiPCandidate else { return }
         let coverage = Self.coverageSnapshot(of: window, clear: clearWindowsOver).reading
         guard coverage.covered else {
