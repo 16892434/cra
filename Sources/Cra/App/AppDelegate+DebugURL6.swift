@@ -414,6 +414,10 @@ extension AppDelegate {
         // hidden or not: "floating panels <label>: live=<n> visible=<n>" (#1927: a closed window's stayed alive).
         if let label = dict["floatingPanels"] {
             let panels = NSApp.windows.filter { $0 is FloatingSidebarPanelBase }
+            // AppKit keeps the last event's window until the next event, and a copy in the background gets none: one that
+            // means nothing, for the next readout.
+            if let event = NSEvent.otherEvent(with: .applicationDefined, location: .zero, modifierFlags: [], timestamp: 0,
+                                              windowNumber: 0, context: nil, subtype: 0, data1: 0, data2: 0) { NSApp.postEvent(event, atStart: false) }
             NSLog("Cra floating panels %@: live=%ld visible=%ld", label, panels.count, panels.filter(\.isVisible).count)
             return true
         }
