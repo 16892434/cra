@@ -1,4 +1,5 @@
 #929   Packages/CraCore/Tests/CraCoreTests/MobileSpaceLockTests.swift::aLockFollowsTheMac  2c11360d55b6
+#929   Packages/CraCore/Tests/CraCoreTests/MobileSpaceLockTests.swift::aPageOfItLoadedInAnotherTabLocksToo  a6a7da3b89d8
 #929   Packages/CraCore/Tests/CraCoreTests/MobileSpaceLockTests.swift::aTabGoesToItsOwnSpaceOrNowhere  e203c91fa660
 #929   Packages/CraCore/Tests/CraCoreTests/MobileSpaceLockTests.swift::aTabsSpaceAndTheLocksAreSaved  09de4d10c521
 #929   Packages/CraCore/Tests/CraCoreTests/MobileSpaceLockTests.swift::anotherSpaceLocksItAtOnce  e7125b93fd9c
@@ -25,11 +26,13 @@
 #929   Tests/StoreTests.swift::spaceLockIsKept  66e2c278eecb
 #929   iOS/CraUITests/SpaceLockTests.swift::testALockChangedOnTheMacIsFollowedWhileCraIsOpen  6dbb802b5d46
 #929   iOS/CraUITests/SpaceLockTests.swift::testALockedSpaceShowsUnlockInPlaceOfItsTabs  3a22ad595e68
+#929   iOS/CraUITests/SpaceLockTests.swift::testAPageOfTheSpaceLoadedInAnotherTabLocksToo  05bc59d87cca
 #929   iOS/CraUITests/SpaceLockTests.swift::testATabFromTheSpaceIsLockedAfterARelaunch  ec0ff3019955
 #929   iOS/CraUITests/SpaceLockTests.swift::testATabFromTheSpaceLocksWithIt  8fd09d9aacba
 #929   iOS/CraUITests/SpaceLockTests.swift::testATabOpenedFromTheSpacesPageLocksToo  28c595b6ac39
 #929   iOS/CraUITests/SpaceLockTests.swift::testAnotherSpaceLocksTheOpenOne  1aff30664c93
-#929   iOS/CraUITests/SpaceLockTests.swift::testSearchLeavesALockedSpacesTabsOut  f1caee7a2134
+#929   iOS/CraUITests/SpaceLockTests.swift::testClosingTheLastTabWhileLockedLeavesNoUnlock  ec8a6d2b64fd
+#929   iOS/CraUITests/SpaceLockTests.swift::testSearchLeavesALockedSpacesTabsOut  54d27274bcc8
 #929   iOS/CraUITests/SpaceLockTests.swift::testSoundPausesWhenTheSpaceLocks  d740a0d5a7c2
 #929   iOS/CraUITests/SpaceLockTests.swift::testTheAppSwitcherIsCoveredOverALockedSpace  62942f66494a
 #929   iOS/CraUITests/SpaceLockTests.swift::testTheSpaceLocksAfterFifteenMinutesElsewhere  fccc6a9c38f7

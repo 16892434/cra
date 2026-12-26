@@ -193,7 +193,8 @@ final class SpaceLockTests: BrowserTestCase {
     // promise: #929
     /// The search finds the space's tabs only while it is open, and a tab it opens from there locks with the space.
     func testSearchLeavesALockedSpacesTabsOut() throws {
-        openSpaces(try macFolder())
+        // A web page: search offers no data: address, locked or not.
+        openSpaces(try macFolder(inbox: fixtureBase + "/source"))
         XCTAssertTrue(spaceUnlock.waitForExistence(timeout: 5))
         app.buttons["spaces-close"].tap()
         XCTAssertTrue(card("First").waitForExistence(timeout: 5))
@@ -251,6 +252,53 @@ final class SpaceLockTests: BrowserTestCase {
         let locked = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'tab-card-' AND label == 'Locked tab'"))
         XCTAssertTrue(locked.firstMatch.waitForExistence(timeout: 5))
         XCTAssertEqual(locked.count, 2, "the space's tab and the one opened from it")
+    }
+
+    // promise: #929
+    /// A page of the space picked while another tab's address is edited loads in that tab, which locks with the space then.
+    func testAPageOfTheSpaceLoadedInAnotherTabLocksToo() throws {
+        openSpaces(try macFolder(inbox: fixtureBase + "/source"))
+        XCTAssertTrue(spaceUnlock.waitForExistence(timeout: 5))
+        spaceUnlock.tap()
+        XCTAssertTrue(inbox.waitForExistence(timeout: 5))
+        app.buttons["spaces-close"].tap()
+        XCTAssertTrue(card("First").waitForExistence(timeout: 5))
+        card("First").tap()
+        waitForPage("First")
+        app.buttons["bar-menu"].tap()
+        XCTAssertTrue(app.staticTexts["menu-host"].waitForExistence(timeout: 5))
+        app.staticTexts["menu-host"].tap()
+        let field = app.textFields["search-field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        field.typeText("Inbo")
+        let row = app.scrollViews["suggestion-list"].staticTexts["Inbox"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "the open space's tab is offered")
+        row.tap()
+        waitForPage("Popup Source")
+        leaveAndComeBack()
+        XCTAssertTrue(pageUnlock.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.webViews.staticTexts["Popup Source"].exists)
+    }
+
+    // promise: #929
+    /// The last tab closed while it is locked takes Unlock with it: the empty home has nothing to unlock.
+    func testClosingTheLastTabWhileLockedLeavesNoUnlock() throws {
+        openSpaces(try macFolder())
+        unlockAndOpenInbox()
+        leaveAndComeBack()
+        XCTAssertTrue(pageUnlock.waitForExistence(timeout: 5))
+        app.buttons["bar-tabs"].tap()
+        for name in ["First", "Locked tab"] {
+            XCTAssertTrue(card(name).waitForExistence(timeout: 5))
+            waitForStillFrame(card(name))
+            card(name).swipeUp(velocity: .fast)
+        }
+        XCTAssertTrue(app.textFields["search-field"].waitForExistence(timeout: 5))
+        app.otherElements["search-dismiss"].firstMatch.tap()
+        XCTAssertTrue(app.textFields["search-field"].waitForNonExistence(timeout: 5))
+        XCTAssertFalse(pageUnlock.exists)
+        keep("empty-home-after-locked-tab")
     }
 
     // promise: #929

@@ -166,6 +166,17 @@ struct MobileSpaceLockTests {
         #expect(document.visible(with: lock(mac, open: true)) == document)
     }
 
+    /// A tab from no space, or another one, whose address is edited to a page of a space with a lock locks with that space.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/929")) func aPageOfItLoadedInAnotherTabLocksToo() {
+        let mac = Mac()
+        let lock = lock(mac, open: true)
+        #expect(lock.space(of: nil, loadingFrom: mac.secret) == mac.secret)
+        #expect(lock.space(of: mac.work, loadingFrom: mac.secret) == mac.secret)
+        #expect(lock.space(of: nil, loadingFrom: mac.work) == nil)
+        #expect(lock.space(of: mac.secret, loadingFrom: mac.work) == mac.secret)
+        #expect(lock.space(of: mac.secret, loadingFrom: nil) == mac.secret)
+    }
+
     @Test(.bug("https://github.com/crabrowser/cra/issues/929")) func theSheetOpensOnTheLockedSpaceOfTheTab() {
         let mac = Mac()
         let lock = lock(mac, open: true)

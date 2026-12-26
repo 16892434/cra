@@ -65,6 +65,10 @@ public struct MobileSpaceLock: Equatable, Sendable {
     /// The space a tab of a space with a lock belongs to, open or not: the only one Send Tabs to Your Mac may send it to.
     public func ownSpace(of tab: MobileTab) -> UUID? { tab.space.flatMap { withLock.contains($0) ? $0 : nil } }
 
+    /// The space a tab from `space` counts as from once it loads a page picked from `picked`'s tabs, as when its address is
+    /// edited: `picked` with a lock, so the page locks with it. Any other pick leaves the tab where it was.
+    public func space(of space: UUID?, loadingFrom picked: UUID?) -> UUID? { picked.flatMap { withLock.contains($0) ? $0 : nil } ?? space }
+
     /// The tabs that may be listed outside the tab switcher.
     public func visible(_ tabs: [MobileTab]) -> [MobileTab] { tabs.filter { !hides($0) } }
 

@@ -185,6 +185,13 @@ final class TabStore {
         scheduleSave()
     }
 
+    /// The Mac's space the tab counts as from, whose lock hides it (`MobileSpaceLock.space(of:loadingFrom:)`).
+    func setSpace(_ space: UUID?, of id: UUID) {
+        guard let index = document.tabs.firstIndex(where: { $0.id == id }), document.tabs[index].space != space else { return }
+        document.tabs[index].space = space
+        scheduleSave()
+    }
+
     /// Moves tabs nobody opened for `after` to the archive; their pages are let go.
     func archiveStale(after: AutoArchiveChoice) {
         let before = Set(document.tabs.map(\.id))

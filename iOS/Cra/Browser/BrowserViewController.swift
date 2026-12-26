@@ -119,6 +119,8 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     var shownPage: WebPage? {
         didSet {
             guard shownPage !== oldValue else { return }
+            // Its tab closed: Unlock goes with it, or it would stay over the empty home with nothing to open.
+            if shownPage == nil { lockedPage.removeFromSuperview() }
             updateBrowseToggle()
             loadingLine.pickUp(isLoading: shownPage?.isLoading ?? false, progress: shownPage?.progress ?? 0)
         }
@@ -1635,6 +1637,8 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
             return
         }
         setSearching(false)
+        store.setSpace(spaceLock.space(of: store.tabs.first { $0.id == page.tabID }?.space, loadingFrom: space), of: page.tabID)
+        noteSpaceOnScreen()
         if let request = MobileBrowseForMe.request(fromTabAddress: address) {
             store.update(page.tabID, url: address, title: request.query)
             browse(for: request, in: page)
