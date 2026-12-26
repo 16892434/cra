@@ -751,6 +751,9 @@ built release app with a test profile. Note anything that fails in the release's
   brought back with a click in the Dock, five times. The shadow grows out of the Dock with the window and never stands
   there first, and nothing flickers a second later: the light line at the window's edge stays as bright as it was
   (`window-rim-macos27`). macOS 26 never showed it; `window-shadow-dock` pins the rest.
+- **#2887, the shadow and Stage Manager (macOS 26 and 27.3 or later):** Stage Manager on, a Cra window with a see-through
+  theme in the strip, Reduce motion off. Click it, five times: the window flies out with its shadow, and no empty frame
+  stands where it will land. `window-shadow-stage-manager` pins which shadow it has.
 - **#308:** in full screen, drag the toolbar, the sidebar's top strip and the page's margin by
   hand. The window stays put. With the sidebar hidden, the pointer at the top of the screen
   reveals the title bar with the traffic lights in it. The `fullscreen-window-chrome` scenario

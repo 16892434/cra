@@ -764,6 +764,16 @@ extension AppDelegate {
             }
             return true
         }
+        // stageStrip=1|0: the front window goes to Stage Manager's strip and out of use, or is clicked there (WindowStageTrip,
+        // #2887), as the window server lists it; stageStrip=real asks the window server again. solid is 1 with the window's
+        // look going out of use first, which makes a see-through theme's window solid; 0 brings the look back.
+        if let v = dict["stageStrip"] {
+            main.debugInStrip = v == "real" ? nil : v != "0"
+            if v == "solid" { main.shell.windowActive = false }
+            if v == "0" { main.shell.windowActive = true }
+            main.lookAtStage()
+            return true
+        }
         // windowOutline=<label>: "window outline <label>: hugs=true|false left=… right=… top=… bottom=…", how far Mission
         // Control's outline reaches past the front window for the windows attached to it (WindowOutline, #1693).
         if let label = dict["windowOutline"], let w = main.window {

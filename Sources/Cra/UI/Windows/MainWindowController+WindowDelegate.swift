@@ -107,6 +107,42 @@ extension MainWindowController {
         agentGlow?.look()
     }
 
+    /// The window came into use, or is no longer: Stage Manager may have taken it out of its strip, or be putting it there.
+    func stageMayHaveChanged() {
+        lookAtStage()
+        guard !shell.windowActive, !stageTrip.isInStrip else { return }
+        for wait in WindowStageTrip.looks {
+            DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
+                guard let self, !isTornDown, !shell.windowActive else { return }
+                lookAtStage()
+            }
+        }
+    }
+
+    /// Stage Manager's strip (WindowStageTrip): the drawn shadow is out while the window is in it, and the window has the
+    /// system's while it flies out (#2887).
+    func lookAtStage() {
+        guard let window, window.isVisible, !window.isMiniaturized, !isTornDown else { return }
+        let active = debugInStrip.map { !$0 } ?? (window.isKeyWindow || shell.windowActive)
+        // In use and not known to be in the strip: nothing to ask the window server.
+        guard stageTrip.isInStrip || !active else { return }
+        let inStrip = debugInStrip ?? WindowStageTrip.inStrip(frame: window.frame.size, listed: DrawnWindowShadow.listed(window)?.frame.size)
+        guard stageTrip.look(listedInStrip: inStrip, active: active, at: CACurrentMediaTime()) else { return }
+        if stageTrip.isInStrip {
+            CraLog.note("window shadow: out in Stage Manager's strip")
+            drawnShadow?.place()
+            return
+        }
+        refreshShadow()
+        let out = CACurrentMediaTime()
+        DispatchQueue.main.asyncAfter(deadline: .now() + WindowStageTrip.settle + 0.02) { [weak self] in
+            guard let self, !isTornDown, !stageTrip.isInStrip, !stageTrip.comingOut(at: CACurrentMediaTime()) else { return }
+            refreshShadow()
+            CraLog.note(String(format: "window shadow: %.2f s after Stage Manager's strip, drawn=%@", CACurrentMediaTime() - out,
+                               drawnShadow?.isShown == true ? "yes" : "no"))
+        }
+    }
+
     func windowDidBecomeKey(_ notification: Notification) {
         guard (notification.object as? NSWindow) === window else { return }
         coverageRecheckWork?.cancel()
@@ -115,6 +151,7 @@ extension MainWindowController {
         updateFullscreenLayout(.becameKey)
         if let host = browsers.visibleRuntime?.hostWindow { ChromiumPageFocus.focus(host) }
         refreshMaterialActive()
+        lookAtStage()
         drawnShadow?.place()
         raiseOverlayPanelsIfBack()
         // Cra came forward for a press on Picture in Picture's window only (#741): this window is still behind the app in
