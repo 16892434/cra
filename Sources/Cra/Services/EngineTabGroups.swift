@@ -4,9 +4,9 @@ import Foundation
 /// Tab groups an extension makes in the engine (chrome.tabs.group: Claude in Chrome's, while it works) as groups in the
 /// sidebar on Open folders on cards. CraCore's `EngineTabGroup` decides where a group goes and what a later change from
 /// the engine does to it; this applies that to the store. The engine's group ids live here, in memory only, so after a
-/// relaunch a group shown before is the person's, and keeps only its extension's icon (GroupIcon). On an engine that takes
-/// edits, what the person changes in the sidebar goes back to it, one turn after the change; on an older one it stays in
-/// Cra's sidebar.
+/// relaunch a group shown before is the person's, and keeps only its extension's icon (GroupIcon), until the extension
+/// groups a tab in it again. On an engine that takes edits, what the person changes in the sidebar goes back to it, one
+/// turn after the change; on an older one it stays in Cra's sidebar.
 @MainActor
 final class EngineTabGroups {
     static let shared = EngineTabGroups()
@@ -61,11 +61,16 @@ final class EngineTabGroups {
         guard let store else { return }
         let item: (UUID) -> SidebarItem? = { store.item($0) }
         let cards = store.settings.folderCards
-        guard let link = links[id] else {
+        let takesEdits = engineTakesEdits || standIn.holds(id)
+        let takesGroups: (UUID) -> Bool = { !store.isStandalone(space: $0) }
+        let taken = links[id] == nil && takesEdits
+            ? EngineTabGroup.takeOver(event, linked: Set(links.values.map(\.group)), cards: cards, item: item, takesGroups: takesGroups)
+            : nil
+        guard let link = links[id] ?? taken else {
             let titles: (UUID) -> Set<String> = { sid in
                 Set(store.items.values.compactMap { $0.isFolder && store.spaceID(ofItem: $0.id) == sid ? $0.title : nil })
             }
-            guard let made = EngineTabGroup.make(event, cards: cards, item: item, takesGroups: { !store.isStandalone(space: $0) },
+            guard let made = EngineTabGroup.make(event, cards: cards, item: item, takesGroups: takesGroups,
                                                  folderTitles: titles) else { return }
             let group = store.createFolder(named: made.name, in: made.parent, index: made.index).id
             store.setGroupColor(made.color, for: group)
@@ -75,7 +80,7 @@ final class EngineTabGroups {
             // As the store saved them, so the next change tells the person's name and color from Cra's.
             linked.title = store.item(group)?.title
             linked.color = store.item(group)?.groupColor
-            links[id] = engineTakesEdits || standIn.holds(id) ? EngineTabGroup.shared(linked, event: event) : linked
+            links[id] = takesEdits ? EngineTabGroup.shared(linked, event: event) : linked
             return
         }
         let linked = Set(links.values.map(\.group))
