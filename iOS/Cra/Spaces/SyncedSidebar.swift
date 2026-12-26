@@ -161,15 +161,30 @@ enum SyncedSidebar {
     /// Pins the page in a Space, or a folder there, or unpins it where `existing` holds it (Arc Search's pin menu).
     /// The sheet and the menu show it at once; a Mac carries it out at its next look.
     static func togglePin(url: String, title: String, spaceID: UUID, folderID: UUID?, existing: UUID?) {
-        guard let folders = mac?.folders else { return }
-        PhonePinsStore.change(in: folders, { pins in
-            pins.toggle(url: url, title: title, spaceID: spaceID, folderID: folderID, existing: existing, now: Date())
-        }, done: { pins in
+        ask { pins, _ in pins.toggle(url: url, title: title, spaceID: spaceID, folderID: folderID, existing: existing, now: Date()) }
+    }
+
+    /// Remove and Edit in the Spaces sheet's long-press menu (#2866). `shown` gets the sidebar as it is after; a Mac
+    /// carries it out at its next look.
+    static func removeTab(_ id: UUID, shown: @escaping (SidebarDocument) -> Void) {
+        ask({ $0.remove(tabID: id, in: $1, now: Date()) }, shown: shown)
+    }
+
+    static func renameTab(_ id: UUID, to name: String, shown: @escaping (SidebarDocument) -> Void) {
+        ask({ $0.rename(tabID: id, to: name, in: $1, now: Date()) }, shown: shown)
+    }
+
+    /// Changes this phone's requests, given the Mac's sidebar with them in it, and shows the result everywhere.
+    private static func ask(_ body: @escaping (inout PhonePins, SidebarDocument) -> Void, shown: @escaping (SidebarDocument) -> Void = { _ in }) {
+        guard let read = mac else { return }
+        let document = read.shown
+        PhonePinsStore.change(in: read.folders, { body(&$0, document) }, done: { pins in
             guard var read = mac else { return }
             read.pins = pins
             mac = read
             sheet.remember(.spaces(read.shown), askedICloud: false)
             NotificationCenter.default.post(name: changed, object: nil)
+            shown(read.shown)
         })
     }
 
@@ -179,14 +194,7 @@ enum SyncedSidebar {
     /// A tab left on the phone, to a Space's Today (`MobileMacToday`): written beside the Mac's bundle with the pins; the
     /// Spaces sheet shows it at once and a Mac carries it out at its next look.
     static func send(_ request: PhonePins.Request) {
-        guard let folders = mac?.folders else { return }
-        PhonePinsStore.change(in: folders, { $0.requests.append(request) }, done: { pins in
-            guard var read = mac else { return }
-            read.pins = pins
-            mac = read
-            sheet.remember(.spaces(read.shown), askedICloud: false)
-            NotificationCenter.default.post(name: changed, object: nil)
-        })
+        ask { pins, _ in pins.requests.append(request) }
     }
 
     /// Whether the Mac's Spaces are on the phone already, without asking iCloud for them.
@@ -204,7 +212,12 @@ enum SyncedSidebar {
     /// Reads the Mac's Spaces ahead of the sheet's first opening, which then shows them at once
     /// (#556). Called as the tab row, which holds the Spaces button, comes up.
     static func readAhead() {
-        guard sheet.opening == nil, !readingAhead else { return }
+        if sheet.opening == nil { lookAgain() }
+    }
+
+    /// Reads the Mac's sidebar again without asking iCloud Drive to find it.
+    private static func lookAgain() {
+        guard !readingAhead else { return }
         readingAhead = true
         hasSpaces { _ in
             // Through CloudKit nothing comes by itself, as iCloud Drive's files do.
@@ -216,6 +229,16 @@ enum SyncedSidebar {
     }
 
     private static var readingAhead = false
+
+    private static var watch: SidebarWatch?
+
+    /// Reads the Mac's sidebar again whenever it changes while Cra is open, and now with `lookNow`.
+    static func follow(lookNow: Bool) {
+        if watch == nil { watch = SidebarWatch { lookAgain() } }
+        if lookNow { lookAgain() }
+    }
+
+    static func stopFollowing() { watch = nil }
 
     /// A made-up Mac sidebar for tests and screenshots: "Personal" with a pinned tab, a folder
     /// holding one, and a Today tab; and an empty "Play".
