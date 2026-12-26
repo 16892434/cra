@@ -91,6 +91,8 @@
 #                               only moves there (#2594)
 #   space previous              a real ⌃← through the window server (scripts/hid-key/key.m), as a swipe does: from the copy's
 #                               full-screen Space to the desktop beside it; needs a screen (requires screen) (#1275)
+#   space slow-swipe            a real slow three-finger swipe up to half way into Mission Control, and back down, with the
+#                               copy in front (requires screen) (#2810)
 #   app previous                a real ⌘⇥ the same way, back to the app before the one in front: the copy, after `cover`
 #                               took the front from it (requires screen) (#1280)
 #   window next                 a real ⌘` the same way, with the copy in front: AppKit moves the keyboard to its next
@@ -995,11 +997,15 @@ while IFS= read -r raw || [ -n "$raw" ]; do
       out=$("$OUT/key" next-window "$PID") || problem "window next: $out"
       echo "  $out" ;;
     space)
-      [ "${2:-}" = previous ] || { problem "$1: unknown move ${2:-}"; continue; }
+      case "${2:-}" in
+        previous) press=previous-space ;;
+        slow-swipe) press=slow-swipe ;;
+        *) problem "$1: unknown move ${2:-}"; continue ;;
+      esac
       grep -q '^requires screen' "$FILE" || { problem "$1: needs a scenario that requires the screen"; continue; }
       helper key key-build.log "$ROOT/scripts/hid-key/key.m" clang -fobjc-arc -framework AppKit -framework ApplicationServices
       [ -x "$OUT/key" ] || { problem "the key helper did not build (key-build.log)"; continue; }
-      out=$("$OUT/key" "previous-$1" "$PID") || problem "$1 previous: $out"
+      out=$("$OUT/key" "$press" "$PID") || problem "$1 $2: $out"
       echo "  $out" ;;
     click)
       case "${2:-}" in

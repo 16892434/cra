@@ -151,7 +151,8 @@ built release app with a test profile. Note anything that fails in the release's
 - **#2810 (macOS 27.3 and later):** two Cra windows with a see-through theme, each on its own desktop. Open Mission Control
   with a slow three-finger swipe: no full-size shadow stays behind the shrinking window. Pick the other desktop: the first
   window's shadow isn't there, and it is under its window again back on the first one.
-  `window-shadow-mission-control-macos27` plays 27.3 on the macOS it runs on.
+  `window-shadow-mission-control-macos27` and `window-shadow-slow-swipe-macos27` play 27.3 and 27.4 on the macOS they run on.
+  Then put a Twitch video in full screen (Safari's engine): no thin outline of the window's shadow lies over the video.
 - **#1238 (macOS 27 only):** with a window in macOS full screen, ⇧⌘N, then close the new window with the close
   button in the title bar macOS slides down (and once with ⇧⌘W): it leaves full screen, closes, and Mission Control
   shows no black "Fullscreen" Space left behind. macOS 26's own close takes the Space, so FullScreenWindowCloseTests
