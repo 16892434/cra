@@ -261,7 +261,6 @@ final class SidebarStore {
     /// Archive's entries keep the shape they are saved in; after a relaunch ⇧⌘T brings the tabs back one at a time, as
     /// before.
     @ObservationIgnored private var closedGroups = ReopenClosedGroup.Records()
-
     /// Whether an extension still holds a sidebar group (EngineTabGroups), which then goes with its last tab.
     @ObservationIgnored var isExtensionsGroup: (UUID) -> Bool = { _ in false }
 
