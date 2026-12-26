@@ -1942,11 +1942,17 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         dropBlockerNotices()
         guard let page = shownPage else { return settleSwitcher(prepareSwitcher(), outOfButton: true) }
         let id = page.tabID
-        page.takeSnapshot(height: pageViewHeight) { [weak self] image in
-            guard let self, self.switcher == nil else { return }
-            if let image { self.store.setSnapshot(image, for: id) }
+        page.takeSnapshot(height: pageViewHeight, within: MobileSnapshot.longestWait) { [weak self] image in
+            guard let self, self.switcher == nil, !self.isSearching else { return }
+            self.keepRowPicture(image, for: id)
             self.settleSwitcher(self.prepareSwitcher(), outOfButton: true)
         }
+    }
+
+    /// The page's picture for its card as the row opens. WebKit gave none in time: what is on screen, drawn without
+    /// asking the page (#2864), and with nothing drawn there the card keeps the picture it had.
+    func keepRowPicture(_ image: UIImage?, for id: UUID) {
+        if let image { store.setSnapshot(image, for: id) } else if shownPage?.tabID == id { capturePageSnapshot() }
     }
 
     /// A tab's page background, for whatever stands in for its page under the bar (the floor

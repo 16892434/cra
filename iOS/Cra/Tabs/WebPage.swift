@@ -367,7 +367,13 @@ final class WebPage: NSObject, WKNavigationDelegate, WKUIDelegate, UIScrollViewD
 
     /// The page as a picture, for the tab stack and the tab cards, `height` tall: the whole page
     /// view, the part under the bar too, so a tab that grows into the page has its bottom from the
-    /// first frame.
+    /// first frame. `within` is for a picture someone waits for: without one after that many seconds, `done` gets nil.
+    /// WebKit never answers for a page whose process hangs (#2864).
+    func takeSnapshot(height: CGFloat, within seconds: TimeInterval, _ done: @escaping (UIImage?) -> Void) {
+        let wait = MobileAnswerInTime(within: seconds, done)
+        takeSnapshot(height: height) { wait.answer($0) }
+    }
+
     func takeSnapshot(height: CGFloat, _ done: @escaping (UIImage?) -> Void) {
         // A web view that is hidden, or under a hidden page, snapshots black. That black picture
         // would then be the tab's preview until the next capture, so keep the last good one.
@@ -384,6 +390,7 @@ final class WebPage: NSObject, WKNavigationDelegate, WKUIDelegate, UIScrollViewD
         // A page laid out above the bar has a view shorter than a tab's picture: the picture
         // keeps the tab's shape, the strip the bar covers in the page's own background.
         let fill: UIColor = webView.underPageBackgroundColor ?? .systemBackground
+        guard !LaunchOptions.hangsServices else { return }
         webView.takeSnapshot(with: configuration) { image, _ in
             guard let image, shown > 0, height > shown + 0.5 else { return done(image) }
             let format = UIGraphicsImageRendererFormat()

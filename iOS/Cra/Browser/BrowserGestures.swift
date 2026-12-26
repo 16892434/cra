@@ -120,9 +120,9 @@ extension BrowserViewController: UIGestureRecognizerDelegate {
         case .began:
             guard let page = shownPage else { return }
             let id = page.tabID
-            page.takeSnapshot(height: pageViewHeight) { [weak self] image in
+            page.takeSnapshot(height: pageViewHeight, within: MobileSnapshot.longestWait) { [weak self] image in
                 guard let self, self.barSwipeOpensRow, self.switcher == nil else { return }
-                if let image { self.store.setSnapshot(image, for: id) }
+                self.keepRowPicture(image, for: id)
                 _ = self.prepareSwitcher()
             }
         case .changed:

@@ -47,7 +47,7 @@ extension BrowserViewController {
         guard let page = shownPage, summaryHost == nil else { return }
         let id = page.tabID
         let tab = store.tabs.first { $0.id == id }
-        page.takeSnapshot(height: pageViewHeight) { [weak self] image in
+        page.takeSnapshot(height: pageViewHeight, within: MobileSnapshot.longestWait) { [weak self] image in
             guard let self else { return }
             if let image { self.store.setSnapshot(image, for: id) }
             let model = SummaryModel(title: tab?.displayTitle ?? "", favicon: tab.flatMap { self.favicons.icon(for: $0.url) },
@@ -346,10 +346,10 @@ extension BrowserViewController {
     private func liftPageIntoRow() {
         guard let page = shownPage else { return }
         let id = page.tabID
-        page.takeSnapshot(height: pageViewHeight) { [weak self] image in
+        page.takeSnapshot(height: pageViewHeight, within: MobileSnapshot.longestWait) { [weak self] image in
             guard let self, self.pagePinchAction == .tabRow, self.switcher == nil, !self.isSearching,
                   self.shownPage?.tabID == id else { return }
-            if let image { self.store.setSnapshot(image, for: id) }
+            self.keepRowPicture(image, for: id)
             _ = self.prepareSwitcher()
         }
     }

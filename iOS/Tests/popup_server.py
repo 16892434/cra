@@ -5,7 +5,7 @@ to come back to from a refused address (PlainHTTPTests), two pages to swipe Back
 (PageGestureTests), links and a script redirect to other
 apps' addresses (ExternalLinkTests), a page naming two icons (TabSwitcherIconTests), a long page
 with a link to a short one and a two-tone page for the bottom bar's tests (CollapseBottomBarTests,
-PageUnderBarTests), a page that asks for the location (LocationTests) and, given a certificate, the same pages over HTTPS with that certificate,
+PageUnderBarTests), a page that asks for the location (LocationTests), a site that never answers (StuckPageTests) and, given a certificate, the same pages over HTTPS with that certificate,
 which the simulator can't verify (CertificateTests). `--second-port` serves the same pages over
 plain HTTP on another port; /port names its port (RecentTabsTests). No external requests."""
 import argparse
@@ -99,6 +99,9 @@ function openBlank() {{
   child.document.close();
 }}
 </script>''', cookie=f'sourceSession={mode}; Path=/' if private else 'normalSession=normal; Path=/')
+        elif url.path == '/never-answers':
+            # A site that takes the request and says nothing (StuckPageTests, #2864).
+            time.sleep(60)
         elif url.path == '/passkey':
             # WebAuthn needs a secure context and a domain as its relying party: the test opens this
             # page as http://localhost:<port>, which is both (127.0.0.1 isn't a valid RP ID).
