@@ -594,7 +594,7 @@ extension AppDelegate {
         if let name = dict["clearProfileData"] {
             let profile = store.profiles.first { $0.name == name }
             guard profile != nil || name == "Default" else { CraLog.note("clear profile data: no \(name)"); return true }
-            openProfilePage(BrowsingDataClear.pageURL, profileID: profile?.id).showWindow(nil)
+            openProfilePage(BrowsingDataClear.pageURL, profileID: profile?.id)
             CraLog.note("clear profile data: \(name)")
             return true
         }
@@ -1164,6 +1164,12 @@ extension AppDelegate {
             }
             if dict["hover"] == "icon" { card.hoverIcon() }
             CraLog.note("spaces card \(label): \(card.look())")
+            return true
+        }
+        // spacesCardInk=<label>: "spaces card ink <label>: <space> name=light|dark tab=light|dark|none, …", Library ▸ Spaces'
+        // cards: the space's name and its first tab's as drawn.
+        if let label = dict["spacesCardInk"] {
+            CraLog.note("spaces card ink \(label): \(SpacesManagerView.debugInks(in: main.window) ?? "no cards")")
             return true
         }
         // spaceHeaderLook=<label>: "space header look <label>: name=<x> box= chevron= fill= more= field=", the shown

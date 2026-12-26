@@ -648,8 +648,10 @@ extension MainWindowController {
         }
         // Every row, submenus' rows too at any depth (a live folder's Pull Requests ▸ Single Sign-On ▸ Required, #1279).
         func flat(_ m: NSMenu) -> [NSMenuItem] { m.items.flatMap { [$0] + ($0.submenu.map(flat) ?? []) } }
-        for item in flat(menu) where item.title == L10n.lookup("Single Sign-On") {
-            if let requests = item.menu { CraLog.note("\(kind) \(label) requests: \(Self.menuReadout(requests))") }
+        // Its Item Limit and Time Range too (RSS and Documents, #1918).
+        let requestRows = [L10n.lookup("Single Sign-On"), L10n.lookup("Item Limit"), L10n.lookup("Time Range")]
+        for item in flat(menu) where requestRows.contains(item.title) && item.submenu != nil {
+            if let requests = item.menu, requests.items.first(where: { requestRows.contains($0.title) }) === item { CraLog.note("\(kind) \(label) requests: \(Self.menuReadout(requests))") }
             CraLog.note("\(kind) \(label) \(item.title): " + item.submenu!.items.map { $0.isSeparatorItem ? "──" : $0.title + ($0.state == .on ? " ✓" : "") }
                 .joined(separator: "|"))
         }
