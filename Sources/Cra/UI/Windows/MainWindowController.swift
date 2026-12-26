@@ -601,6 +601,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         // However the window is ordered (in front, out, put away, AppleScript's visible), its drawn shadow goes with it,
         // as it is no longer attached to it (#1693).
         (window as? CraWindow)?.onOrdered = { [weak self] in self?.drawnShadow?.place() }
+        // A page's own full screen takes the shadow off its Space and back (#2810).
+        observers.observe(WebKitBrowser.fullscreenChanged) { [weak self] _ in
+            MainActor.assumeIsolated { self?.drawnShadow?.place() }
+        }
         observers.observe(DownloadHistory.hidRow) { [weak self] note in
             guard let row = note.object as? DownloadHistory.Listed else { return }
             MainActor.assumeIsolated { self?.takeBinIfHidden(row) }

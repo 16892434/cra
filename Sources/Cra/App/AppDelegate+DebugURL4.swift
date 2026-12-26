@@ -782,6 +782,17 @@ extension AppDelegate {
                         + String(format: " window=%.0f,%.0f,%.0fx%.0f", f.minX, f.minY, f.width, f.height))
             return true
         }
+        // drawnShadowSeen=<label>: "drawn shadow seen <label>: true|false space=… window=…", whether the window server lists the
+        // drawn shadow's window on the Space in front, over a page's own full screen too (#2810).
+        if let label = dict["drawnShadowSeen"], let w = main.window {
+            CraLog.note("drawn shadow seen \(label): " + (main.drawnShadow?.seenReadout ?? "false space=none") + " window=\(w.isOnActiveSpace)")
+            return true
+        }
+        // missionControlListed=0|1: 0 plays macOS 27.4, which lists Mission Control's own windows late on a slow swipe (#2810).
+        if let v = dict["missionControlListed"] {
+            DrawnWindowShadow.missionControlListed = v == "0" ? { false } : MainWindowController.missionControlShowing
+            return true
+        }
         // drawnShadowMenuBar=<label>: "drawn shadow menu bar <label>: clear=true|false top=… menuBar=…", whether the drawn
         // shadow's window stays out of the menu bar, which turns solid when any window reaches into it.
         if let label = dict["drawnShadowMenuBar"] {
