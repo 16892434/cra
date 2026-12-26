@@ -91,6 +91,8 @@
 #                               only moves there (#2594)
 #   space previous              a real ⌃← through the window server (scripts/hid-key/key.m), as a swipe does: from the copy's
 #                               full-screen Space to the desktop beside it; needs a screen (requires screen) (#1275)
+#   space slow-swipe            a real slow three-finger swipe up to half way into Mission Control, and back down, with the
+#                               copy in front (requires screen) (#2810)
 #   app previous                a real ⌘⇥ the same way, back to the app before the one in front: the copy, after `cover`
 #                               took the front from it (requires screen) (#1280)
 #   window next                 a real ⌘` the same way, with the copy in front: AppKit moves the keyboard to its next
@@ -113,6 +115,8 @@
 #   click dev-extensions <row>  click a row of the developer bar's Extensions menu: add, manage, an extension's id, or
 #                               pin:<id> (#2375)
 #   click toolbar-button <key>  click the focused toolbar button, or append move to hover it (#1295)
+#   click window-frame strip|top|right|bottom   a real click the same way on the browser window's own frame: the strip above
+#                               its card, its very top edge, or the margin right of or under the card (#2848)
 #   click content-empty         a real click the same way on the middle of the content area beside the sidebar, which
 #                               shows nothing when the space has no tab open (#2278)
 #   click elsewhere-page        a real click the same way on the middle of the page a window shows dimmed because another
@@ -993,11 +997,15 @@ while IFS= read -r raw || [ -n "$raw" ]; do
       out=$("$OUT/key" next-window "$PID") || problem "window next: $out"
       echo "  $out" ;;
     space)
-      [ "${2:-}" = previous ] || { problem "$1: unknown move ${2:-}"; continue; }
+      case "${2:-}" in
+        previous) press=previous-space ;;
+        slow-swipe) press=slow-swipe ;;
+        *) problem "$1: unknown move ${2:-}"; continue ;;
+      esac
       grep -q '^requires screen' "$FILE" || { problem "$1: needs a scenario that requires the screen"; continue; }
       helper key key-build.log "$ROOT/scripts/hid-key/key.m" clang -fobjc-arc -framework AppKit -framework ApplicationServices
       [ -x "$OUT/key" ] || { problem "the key helper did not build (key-build.log)"; continue; }
-      out=$("$OUT/key" "previous-$1" "$PID") || problem "$1 previous: $out"
+      out=$("$OUT/key" "$press" "$PID") || problem "$1 $2: $out"
       echo "  $out" ;;
     click)
       case "${2:-}" in
@@ -1007,6 +1015,7 @@ while IFS= read -r raw || [ -n "$raw" ]; do
         peek-page) ask="littleSpot=peek"; mark="little spot point:" ;;
         toolbar-empty) ask="toolbarDoubleClick=point"; mark="toolbar empty point:" ;;
         page-top) ask="pageTop=point"; mark="page top point:" ;;
+        window-frame) ask="windowFrameSpot=${3:-strip}"; mark="window frame spot point:" ;;
         content-empty) ask="contentEmpty=point"; mark="content empty point:" ;;
         elsewhere-page) ask="elsewherePage=point"; mark="elsewhere page point:" ;;
         screen-top) ask="screenTop=point"; mark="screen top point:" ;;

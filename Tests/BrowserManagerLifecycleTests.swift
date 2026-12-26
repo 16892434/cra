@@ -418,6 +418,7 @@ enum BrowserManagerLifecycleTests {
                && observer.fullscreenChanges.isEmpty,
                "a tab closed or moved away closes its video's Space, and the browser window is left as it was")
         page.close()
+        closingVideoInItsOwnSpaceCase()
 
         // Off, as in Arc: the browser window takes the page full screen.
         store.settings.fullscreenVideosOwnSpace = false
@@ -429,6 +430,46 @@ enum BrowserManagerLifecycleTests {
         expect(observer.videoSpaces.count == spaces && observer.fullscreenChanges.last.map { $0.fullscreen && $0.tab == arc } == true,
                "with the setting off the window goes full screen with the page")
         manager.closeAll()
+    }
+
+    /// ⌘W on the tab of a video in its own Space: the page is asked first (#944), and Chrome takes it out of its full
+    /// screen on the way out. It came back into its tab for a moment before the tab went; now its Space closes with it.
+    /// "Leave site?" and Cancel still bring it home. The scenario half is fullscreen-video-own-space.
+    @MainActor
+    private static func closingVideoInItsOwnSpaceCase() {
+        for (name, asks) in [("a page that lets go", false), ("a page that asks", true)] {
+            let store = SidebarStore()
+            let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+            let observer = Observer()
+            manager.delegate = observer
+            store.settings.fullscreenVideosOwnSpace = true
+            let id = store.createTab(url: "https://example.test/video").id
+            manager.show(id, focus: false)
+            let page = manager.runtime(for: id)!.browser
+            manager.browser(page, didChangeFullscreen: true)
+            var outcome: PageCloseAsk.Outcome?
+            _ = manager.askBeforeClosing(id) { outcome = $0 }
+            manager.browser(page, didChangeFullscreen: false)
+            expect(observer.videoSpaces.map(\.opens) == [true], "\(name): out of full screen while it closes, it isn't brought into its tab")
+            if asks {
+                page.devToolsEventHandler?("Page.javascriptDialogOpening", #"{"type":"beforeunload"}"#)
+                expect(observer.videoSpaces.map(\.opens) == [true, false] && observer.videoSpaces.last?.pageStays == true,
+                       "\(name): it comes back into its tab under \"Leave site?\"")
+                page.devToolsEventHandler?("Page.javascriptDialogClosed", #"{"result":false}"#)
+                expect(outcome == .stayed && observer.videoSpaces.count == 2, "\(name): Cancel keeps it there, brought home once")
+                manager.browser(page, didChangeFullscreen: true)
+                manager.browser(page, didChangeFullscreen: false)
+                expect(observer.videoSpaces.last?.pageStays == true && observer.videoSpaces.count == 4,
+                       "\(name): kept, its next full screen comes home as ever")
+            } else {
+                page.finishClose()
+                expect(outcome == .closed && observer.videoSpaces.map(\.opens) == [true, false]
+                       && observer.videoSpaces.last?.pageStays == false, "\(name): its Space closes with its tab")
+                expect(page.exitFullscreenRequests == 0, "\(name): a page already out isn't asked out of full screen again")
+            }
+            expect(observer.fullscreenChanges.isEmpty, "\(name): the browser window is left as it was")
+            manager.closeAll()
+        }
     }
 
     @MainActor
@@ -629,6 +670,7 @@ enum BrowserManagerLifecycleTests {
         await userPictureInPictureStaysOnReturnCase()
         pictureInPictureMinimizeCase()
         pictureInPictureMinimizeSilentCase()
+        lockedSpacePagesCase()
         pictureInPictureBackToTabSpaceCase()
         await agentCallFocusCase()
         agentFocusAcrossWindowsCase()
@@ -5895,6 +5937,56 @@ enum BrowserManagerLifecycleTests {
         manager.browser(ra.browser, didChangePictureInPicture: false)
         expect(np.shown.map(\.id) == [a], "a minimized video without a card gets one in the sidebar player")
         expect(np.shown.first?.hasVideo == true, "its card has the Picture in Picture button to bring it back")
+        manager.closeAll()
+    }
+
+    // promise: #929
+    /// A locked space's tab (Discussion #929): nobody puts its page on screen, its video leaves Picture in Picture and can't
+    /// go back in, its player card is hidden, and its page's Save password? is answered Not Now instead of shown.
+    @MainActor
+    private static func lockedSpacePagesCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let np = NowPlaying()
+        manager.nowPlaying = np
+        let secret = store.createTab(url: "https://example.test/secret").id
+        let other = store.createTab(url: "https://example.test/other").id
+        let rs = manager.ensureRuntime(for: secret)!
+        rs.browser.isInPictureInPicture = true
+        manager.browser(rs.browser, didChangePictureInPicture: true)
+        np.entries = [.init(id: secret, playing: true, hasVideo: true)]
+        store.lockedItems = [secret]
+        np.locked = [secret]
+        manager.quietForLock(secret)
+        expect(!rs.browser.isInPictureInPicture, "its video leaves Picture in Picture as the space locks")
+        expect(np.shown.isEmpty, "its player card is hidden")
+        expect(rs.browser.audioMuted, "and the page is muted, which takes its title out of macOS's media controls")
+        manager.show(secret, focus: true)
+        expect(manager.visibleTabIDs.isEmpty, "a page of a locked space isn't put on screen")
+        manager.show([secret, other], focused: secret, focus: false)
+        expect(manager.visibleTabIDs == [other], "nor beside one that may show")
+        rs.browser.isInPictureInPicture = true
+        manager.browser(rs.browser, didChangePictureInPicture: true)
+        expect(!rs.browser.isInPictureInPicture, "a Picture in Picture asked for before the lock closes as it opens")
+        rs.browser.setAudioMuted(false)
+        rs.browser.isCapturingMedia = true
+        manager.quietForLock(secret)
+        expect(!rs.browser.audioMuted, "a call goes on while its space is locked")
+        rs.browser.isCapturingMedia = false
+        manager.browser(rs.browser, didChangeMediaCapture: false)
+        expect(rs.browser.audioMuted, "and its page goes quiet once the call ends")
+        manager.endLockQuiet()
+        expect(rs.browser.audioMuted, "another space opening leaves it quiet")
+        store.lockedItems = []
+        np.locked = []
+        manager.endLockQuiet()
+        expect(!rs.browser.audioMuted, "unlocked, it has its sound back")
+        store.setMuted(secret, true)
+        manager.quietForLock(secret)
+        manager.endLockQuiet()
+        expect(rs.browser.audioMuted, "unless the tab was muted by hand")
+        manager.show(secret, focus: false)
+        expect(manager.visibleTabIDs == [secret], "unlocked, its page shows again")
         manager.closeAll()
     }
 
