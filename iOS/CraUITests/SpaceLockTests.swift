@@ -295,10 +295,12 @@ final class SpaceLockTests: BrowserTestCase {
             card(name).swipeUp(velocity: .fast)
         }
         XCTAssertTrue(app.textFields["search-field"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        keep("search-after-locked-tab")
+        XCTAssertFalse(pageUnlock.exists, "the search's backdrop shows no Unlock")
         app.otherElements["search-dismiss"].firstMatch.tap()
         XCTAssertTrue(app.textFields["search-field"].waitForNonExistence(timeout: 5))
         XCTAssertFalse(pageUnlock.exists)
-        keep("empty-home-after-locked-tab")
     }
 
     // promise: #929

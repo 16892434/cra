@@ -119,7 +119,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     var shownPage: WebPage? {
         didSet {
             guard shownPage !== oldValue else { return }
-            // Its tab closed: Unlock goes with it, or it would stay over the empty home with nothing to open.
+            // Its tab closed: Unlock goes with it, or it would stay behind the empty home with nothing to open.
             if shownPage == nil { lockedPage.removeFromSuperview() }
             updateBrowseToggle()
             loadingLine.pickUp(isLoading: shownPage?.isLoading ?? false, progress: shownPage?.progress ?? 0)
