@@ -1093,6 +1093,10 @@ final class SidebarTopBarView: NSView {
         self.actions = actions
         super.init(frame: .zero)
         pill.actions = actions
+        pill.onPinOrderChanged = { [weak self] in
+            self?.sync()
+            self?.layoutSubtreeIfNeeded()
+        }
         pill.onCommit = { [weak actions] in actions?.commitAddress($0) }
         addSubview(pill)
         sync()
@@ -1922,6 +1926,7 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
 
     /// Whether the pins go in this field (else in the grid over the favorites), for its width.
     private var pinsInField = true
+    var onPinOrderChanged: (() -> Void)?
     /// A WebKit page's service: the pins dim and say why (docs/protected-media.md).
     private var protectedMedia: String?
     /// Reader's button (#1202): the page has an article, or Reader shows.
@@ -1965,6 +1970,11 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
                 b.configure(symbol: nil, image: icons[id] ?? nil, help: state.help,
                             enabled: state.enabled, width: 28, iconSize: 16, tint: colors.textSecondary)
                 b.action = { actions.runExtension(id) }
+                b.pinIdentity = { [weak self] in
+                    guard let self, self.accessoryStrip.takesPointer else { return nil }
+                    return .init(id: id, profile: self.pinsProfile)
+                }
+                b.settlePinOrder = { [weak self] in self?.onPinOrderChanged?() }
                 b.menuProvider = { [weak self] in
                     ExtensionStore.shared.entries.first { $0.extensionID == id }.map {
                         ExtensionsMenu.actionMenu(for: $0, profile: self?.pinsProfile ?? "Default", open: { actions.openURL($0) })
