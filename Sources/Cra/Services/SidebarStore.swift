@@ -3463,11 +3463,15 @@ extension SidebarStore {
         }
     }
 
+    private func openTab(inside folder: UUID, window: UUID) -> UUID? {
+        prefs.openTab(in: window, space: spaceID(ofItem: folder, window: window)) { folderChain(of: $0).contains(folder) }
+    }
+
     /// Opens or closes a folder in window `window` (the window in use when nil) only, as in Arc (#1664).
     func setExpanded(_ id: UUID, _ expanded: Bool, window: UUID? = nil) {
         let w = untrackedWindow(window).id
         // Open, it shows everything; closed again, only the window's open tab stays in sight (Arc).
-        let open = selectedTabID(window: w).flatMap { folderChain(of: $0).contains(id) ? $0 : nil }
+        let open = openTab(inside: id, window: w)
         let tabGroup = items[id]?.isTabGroup == true
         changeFolders(w) {
             $0.setExpanded(id, expanded, tabGroup: tabGroup)
@@ -3479,7 +3483,7 @@ extension SidebarStore {
     func closeAgain(_ opened: SidebarSpring.Opened, window: UUID) {
         guard let item = items[opened.folder] else { return }
         var p = prefs
-        p.closeAgain(opened, in: window, tabGroup: item.isTabGroup, openTab: selectedTabID(window: window),
+        p.closeAgain(opened, in: window, tabGroup: item.isTabGroup, openTab: openTab(inside: opened.folder, window: window),
                      tabsInside: tabs(under: opened.folder).map(\.id))
         if p != prefs { prefs = p }
     }
