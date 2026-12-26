@@ -418,6 +418,7 @@ enum BrowserManagerLifecycleTests {
                && observer.fullscreenChanges.isEmpty,
                "a tab closed or moved away closes its video's Space, and the browser window is left as it was")
         page.close()
+        closingVideoInItsOwnSpaceCase()
 
         // Off, as in Arc: the browser window takes the page full screen.
         store.settings.fullscreenVideosOwnSpace = false
@@ -429,6 +430,46 @@ enum BrowserManagerLifecycleTests {
         expect(observer.videoSpaces.count == spaces && observer.fullscreenChanges.last.map { $0.fullscreen && $0.tab == arc } == true,
                "with the setting off the window goes full screen with the page")
         manager.closeAll()
+    }
+
+    /// ⌘W on the tab of a video in its own Space: the page is asked first (#944), and Chrome takes it out of its full
+    /// screen on the way out. It came back into its tab for a moment before the tab went; now its Space closes with it.
+    /// "Leave site?" and Cancel still bring it home. The scenario half is fullscreen-video-own-space.
+    @MainActor
+    private static func closingVideoInItsOwnSpaceCase() {
+        for (name, asks) in [("a page that lets go", false), ("a page that asks", true)] {
+            let store = SidebarStore()
+            let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+            let observer = Observer()
+            manager.delegate = observer
+            store.settings.fullscreenVideosOwnSpace = true
+            let id = store.createTab(url: "https://example.test/video").id
+            manager.show(id, focus: false)
+            let page = manager.runtime(for: id)!.browser
+            manager.browser(page, didChangeFullscreen: true)
+            var outcome: PageCloseAsk.Outcome?
+            _ = manager.askBeforeClosing(id) { outcome = $0 }
+            manager.browser(page, didChangeFullscreen: false)
+            expect(observer.videoSpaces.map(\.opens) == [true], "\(name): out of full screen while it closes, it isn't brought into its tab")
+            if asks {
+                page.devToolsEventHandler?("Page.javascriptDialogOpening", #"{"type":"beforeunload"}"#)
+                expect(observer.videoSpaces.map(\.opens) == [true, false] && observer.videoSpaces.last?.pageStays == true,
+                       "\(name): it comes back into its tab under \"Leave site?\"")
+                page.devToolsEventHandler?("Page.javascriptDialogClosed", #"{"result":false}"#)
+                expect(outcome == .stayed && observer.videoSpaces.count == 2, "\(name): Cancel keeps it there, brought home once")
+                manager.browser(page, didChangeFullscreen: true)
+                manager.browser(page, didChangeFullscreen: false)
+                expect(observer.videoSpaces.last?.pageStays == true && observer.videoSpaces.count == 4,
+                       "\(name): kept, its next full screen comes home as ever")
+            } else {
+                page.finishClose()
+                expect(outcome == .closed && observer.videoSpaces.map(\.opens) == [true, false]
+                       && observer.videoSpaces.last?.pageStays == false, "\(name): its Space closes with its tab")
+                expect(page.exitFullscreenRequests == 0, "\(name): a page already out isn't asked out of full screen again")
+            }
+            expect(observer.fullscreenChanges.isEmpty, "\(name): the browser window is left as it was")
+            manager.closeAll()
+        }
     }
 
     @MainActor
