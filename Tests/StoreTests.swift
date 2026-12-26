@@ -3400,6 +3400,17 @@ enum StoreTests {
         clock.advance(by: 121)
         store.expireLiveItems(olderThan: 120)
         expect(store.children(of: folder.id).map(\.tab?.liveItemURL) == [two.url], "hidden plugin items do not return")
+        let untitled = LiveFolderPluginItem(id: "untitled", url: "https://example.test/untitled", title: "")
+        store.applyPluginResults(.init(items: [untitled]), to: folder.id)
+        guard let untitledTab = store.children(of: folder.id).first(where: { $0.tab?.liveItemURL == untitled.url }) else {
+            return expect(false, "the untitled plugin item has a tab")
+        }
+        expect(untitledTab.tab?.savedTitle == "", "an untitled plugin item keeps savedTitle empty so it follows language changes")
+        expect(untitledTab.displayTitle == "Untitled", "an untitled plugin item displays the localized fallback")
+        store.updateTab(untitledTab.id, url: "https://example.test/other", title: "Other page")
+        store.updateTab(untitledTab.id, url: untitled.url, title: "Page title on return")
+        expect(store.item(untitledTab.id)?.tab?.savedTitle == "" && store.item(untitledTab.id)?.displayTitle == "Untitled",
+               "returning to an untitled plugin item restores its empty title and Untitled fallback")
         expect(store.integrityProblems().isEmpty, "plugin updates preserve sidebar integrity")
     }
 
