@@ -472,13 +472,16 @@ final class PictureInPictureChrome {
         return window.contentView.map { count($0, depth: 0) } ?? 0
     }
 
-    /// `cra://debug?pipPoke=key|focus`: Chromium's window handed what makes Chrome show its own
+    /// `cra://debug?pipPoke=key|focus|fade`: Chromium's window handed what makes Chrome show its own
     /// controls (VideoOverlayWindowViews: a key, or the window becoming key), the way a stray event
-    /// would reach it (#460).
+    /// would reach it (#460). `fade`: a step of Chromium's fade-in, and "pip fade: opacity 1.00" (#2889).
     func debugPoke(_ what: String) {
         for o in overlays.values {
             guard let w = o.parent else { continue }
-            if what == "focus" {
+            if what == "fade" {
+                w.alphaValue = 0.3
+                CraLog.note(String(format: "pip fade: opacity %.2f", w.alphaValue))
+            } else if what == "focus" {
                 w.setValue(false, forKey: "preventKeyWindow")
                 w.makeKey()
             } else if let e = NSEvent.keyEvent(with: .keyDown, location: NSPoint(x: w.frame.width / 2, y: w.frame.height / 2), modifierFlags: [],
@@ -721,6 +724,8 @@ final class PictureInPictureChrome {
         window.setFrame(initialFrame(aspect: aspect, screen: window.screen ?? NSScreen.main), display: true)
         Self.cropVideoSurface(in: window)
         window.invalidateShadow()
+        // In its place and shape: seen from here on, without the rest of Chromium's fade (#2889, the seal keeps it so).
+        window.alphaValue = 1
         // Chrome's own title strip (favicon, host, top scrim) stays hidden because CraEngine starts
         // Chromium with every video PiP trusted (VideoPipForceTrustedForMediaPlaybackForTesting,
         // #246); without that it stayed until a click reached this window, which never happens.

@@ -90,7 +90,7 @@ function item(row) {
     const prefix = "https://docs.google.com/" + kind.path + "/d/" + id;
     const given = typeof row[114] === "string" && row[114].startsWith(prefix + "/") ? row[114] : null;
     const opened = typeof row[12] === "number" && row[12] > 0 ? row[12] / 1000 : null;
-    return {id, url: given ?? prefix + "/edit", title: title.trim() || "Untitled", subtitle: kind.label,
+    return {id, url: given ?? prefix + "/edit", title: title.trim(), subtitle: kind.label,
         group: signIns.google.group, filter: kind.filter, createdAt: opened};
 }
 
@@ -148,7 +148,7 @@ function notionPages() {
             // A page two workspaces list counts once, by the last time it was opened.
             if (known && (known.createdAt ?? 0) >= (opened ?? 0)) continue;
             pages.set(page.id, {id: page.id, url: notionURL + "/p/" + page.id.replace(/-/g, ""),
-                title: (typeof page.name === "string" ? page.name.trim() : "") || "Untitled", subtitle: "Notion",
+                title: typeof page.name === "string" ? page.name.trim() : "", subtitle: "Notion",
                 group: signIns.notion.group, createdAt: opened});
         }
     }

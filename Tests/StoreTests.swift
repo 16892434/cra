@@ -161,6 +161,7 @@ enum StoreTests {
             { collapsedPinnedPeek() },
             { collapsedPinnedShowsWithoutTheHeader() },
             { foldersArePerWindow() },
+            { folderClosedFromAnotherSpace() },
             { closeSuccessor() },
             { closeSuccessorWalksFurtherBack() },
             { closeInSidebarOrder() },
@@ -3401,6 +3402,17 @@ enum StoreTests {
         clock.advance(by: 121)
         store.expireLiveItems(olderThan: 120)
         expect(store.children(of: folder.id).map(\.tab?.liveItemURL) == [two.url], "hidden plugin items do not return")
+        let untitled = LiveFolderPluginItem(id: "untitled", url: "https://example.test/untitled", title: "")
+        store.applyPluginResults(.init(items: [untitled]), to: folder.id)
+        guard let untitledTab = store.children(of: folder.id).first(where: { $0.tab?.liveItemURL == untitled.url }) else {
+            return expect(false, "the untitled plugin item has a tab")
+        }
+        expect(untitledTab.tab?.savedTitle == "", "an untitled plugin item keeps savedTitle empty so it follows language changes")
+        expect(untitledTab.displayTitle == "Untitled", "an untitled plugin item displays the localized fallback")
+        store.updateTab(untitledTab.id, url: "https://example.test/other", title: "Other page")
+        store.updateTab(untitledTab.id, url: untitled.url, title: "Page title on return")
+        expect(store.item(untitledTab.id)?.tab?.savedTitle == "" && store.item(untitledTab.id)?.displayTitle == "Untitled",
+               "returning to an untitled plugin item restores its empty title and Untitled fallback")
         expect(store.integrityProblems().isEmpty, "plugin updates preserve sidebar integrity")
     }
 
@@ -5739,6 +5751,32 @@ enum StoreTests {
         store.setExpanded(folder.id, true)
         store.activeWindowID = second
         expect(!store.isExpanded(folder.id), "opening it again in the first leaves the second's closed")
+    }
+
+    /// A folder that closes while another space is in front keeps its own space's open tab in sight: one a drag opened,
+    /// when the drag ends after a swipe, and a group around a new group that ⌘Z takes back.
+    @MainActor
+    private static func folderClosedFromAnotherSpace() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        store.settings.folderCards = true
+        let home = store.createSpace(title: "Closed Folder Home", emoji: "🏠", focus: true)
+        let work = store.createSpace(title: "Closed Folder Work", emoji: "💼", focus: false)
+        _ = store.createTab(url: "https://example.net/work", in: work.id)
+        let folder = store.createFolder(named: "F", in: home.todayContainerID)
+        let inside = store.createTab(url: "https://example.com/inside", in: home.id, select: false, parent: folder.id)
+        _ = store.createTab(url: "https://example.com/hidden", in: home.id, select: false, parent: folder.id)
+        store.setExpanded(folder.id, true)
+        store.selectTab(inside.id)
+        store.focusSpace(work.id)
+        store.closeAgain(.init(folder: folder.id, inSight: []), window: store.activeWindowID)
+        expect(!store.isExpanded(folder.id) && store.peekedTabs(in: folder.id).map(\.id) == [inside.id],
+               "a folder a drag opened keeps its space's open tab in sight when the drag ends in another space")
+
+        store.focusSpace(home.id)
+        expect(store.newGroup(with: inside.id) != nil && store.isExpanded(folder.id), "a new group opens the closed folder around it")
+        store.focusSpace(work.id)
+        expect(store.undoNewGroup() && !store.isExpanded(folder.id), "⌘Z from another space closes the folder again")
+        expect(store.peekedTabs(in: folder.id).map(\.id) == [inside.id], "and its space's open tab stays in sight")
     }
 
     // promise: #105

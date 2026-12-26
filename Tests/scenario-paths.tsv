@@ -10,7 +10,7 @@
 ^Sources/Cra/UI/Sidebar/List/SpaceColumnView\.swift	incognito-space-menu,space-default-container,space-list-menu,sidebar-top-menus,dragged-out-favorites
 ^Packages/CraCore/Sources/CraCore/FavoriteClick\.swift	favorite-command-click,favorite-double-click,favorite-option-click-split
 ^(Sources/Cra/Services/DownloadHistory\.swift|Packages/CraCore/Sources/CraCore/DownloadList\.swift)	download-stuck-bin,download-quiet-not-cancelled,download-finish-late-keeps-address
-^Sources/Cra/UI/Windows/DrawnWindowShadow\.swift	window-drawn-shadow,window-drawn-shadow-appearance,window-drawn-shadow-top,window-drawn-shadow-screen,window-drawn-shadow-menu-bar,window-shadow-dock,window-shadow-stage-manager,window-shadow-stage-manager-solid
+^Sources/Cra/UI/Windows/DrawnWindowShadow\.swift	window-drawn-shadow,window-drawn-shadow-appearance,window-drawn-shadow-top,window-drawn-shadow-screen,window-drawn-shadow-menu-bar,window-shadow-dock,window-shadow-stage-manager,window-shadow-stage-manager-solid,window-shadow-stage-manager-alike
 ^Sources/Cra/UI/Windows/WindowRimLayer\.swift	window-rim,window-rim-macos27
 ^resources/blocklist/(procedural|page-recovery)\.js	cookie-banners,filter-dialog-reuse,filter-helper-hidden,filter-page-scripts,filter-path-rules
 ^(Sources/Cra/Services/BlockLists|Packages/CraCore/Sources/CraCore/(PopupFilters|StandardNetworkRules|StandardPopupRules|StandardYouTubeRules))\.swift	ad-script-takes-click,popup-filter-rules,popup-filter-standard,youtube-ads-standard
@@ -21,7 +21,7 @@
 ^Sources/Cra/Services/WebKit/WebKitBrowser\.swift	boost-webkit-capture,webkit-drm-tabs,webkit-pip-opted-out
 ^Sources/Cra/UI/SiteControlCenter\.swift	site-controls-action-hover,site-controls-footer-fill,site-controls-settings-peek,site-controls-arrow,peek-site-controls,sidebar-site-controls-boosted
 ^Sources/Cra/UI/Windows/(LittleWindowController\+Peek|PeekChrome|PeekDimPanel)\.swift	peek-origin-frame,peek-close-speed,peek-backdrop,peek-card-draws-back,peek-parked-stops-drawing,peek-per-tab,peek-ctrl-tab,peek-permission-card,peek-swipe-dismiss,peek-escape-closes,peek-expand-bounce,peek-reopen-from-pointer,peek-large-window-picture
-^(Sources/Cra/UI/PictureInPicture/|Packages/CraCore/Sources/CraCore/(WindowCoverage|PictureInPicture[A-Za-z]*)\.swift)	pip-press-parked-window-stays,pip-minimize,pip-press-settings-stays-behind,pip-subtitles
+^(Sources/Cra/UI/PictureInPicture/|Packages/CraCore/Sources/CraCore/(WindowCoverage|PictureInPicture[A-Za-z]*)\.swift)	pip-press-parked-window-stays,pip-minimize,pip-press-settings-stays-behind,pip-subtitles,pip-no-fade
 ^Sources/Cra/UI/Sidebar/NowPlaying(Fill|Tray|Island)\.swift	player-card-overlay-ground,player-floating-card-ground,player-island
 ^(Sources/Cra/UI/CommandBar/CommandBarView|Packages/CraCore/Sources/CraCore/CommandBarSpaceRow)\.swift	command-bar-space-first,space-name-icons,command-bar-row-details
 ^Sources/Cra/UI/Windows/(PermissionPopover|LittleWindowController\+Permissions)\.swift	peek-permission-not-now,peek-permission-card,permission-card
@@ -49,6 +49,7 @@
 ^Packages/CraCore/Sources/CraCore/ChromiumArguments\.swift	remote-debugging-everyday-profile,remote-debugging-asks
 ^(Packages/CraCore/Sources/CraCore/CopyURL|Sources/Cra/Services/CopyURL\+Pasteboard)\.swift	copy-link-pastes-as-link,copy-url-without-trackers,copy-url-command-bar
 ^(Sources/Cra/UI/Settings/Settings(Kit|WindowController)|Packages/CraCore/Sources/CraCore/SettingsTab)\.swift	settings-window,settings-layout
+^Sources/Cra/UI/Settings/Shortcut(sPane|Recorder)\.swift	settings-shortcuts-long-names,settings-shortcut-record
 ^(Packages/CraCore/Sources/CraCore/EaselShareLink|Sources/Cra/Services/EaselShare)\.swift	easel-share
 ^Packages/CraCore/Sources/CraCore/CustomSearchEngine\.swift	custom-search-engine,site-search-path-slash
 ^Packages/CraCore/Sources/CraCore/LiveFolderModel\.swift	live-folder-closed-request-pages,live-folder-pr-card

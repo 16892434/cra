@@ -545,14 +545,25 @@ enum LiveFolderProviderTests {
         check(asked.count == 1 && asked[0].url == "https://drive.google.com/drive/recent", "Documents reads Drive's Recent page once")
         check(asked[0].headers?.keys.map { $0.lowercased() } == ["accept"], "Documents sends no header beyond Accept")
         check(snapshot.items.map(\.id) == [slidesID, sheetID, docID], "Docs, Sheets and Slides come newest opened first, no PDF, no repeat")
-        check(snapshot.items.map(\.title) == ["Untitled", "Budget \"2027\" ∕ Q1", "Roadmap\\notes 計畫 'draft'"],
-              "titles keep their quotes, backslashes and other scripts; a blank one reads Untitled")
+        check(snapshot.items.map(\.title) == ["", "Budget \"2027\" ∕ Q1", "Roadmap\\notes 計畫 'draft'"],
+              "titles keep their quotes, backslashes and other scripts; a blank one stays empty for Cra to localize as Untitled")
         check(snapshot.items.map(\.url) == ["https://docs.google.com/presentation/d/\(slidesID)/edit",
                                             "https://docs.google.com/spreadsheets/d/\(sheetID)/edit?usp=drivesdk",
                                             "https://docs.google.com/document/d/\(docID)/edit"],
               "each opens in its Google editor; an address that isn't the file's own Docs address is not followed")
         check(snapshot.items.map(\.subtitle) == ["Google Slides", "Google Sheets", "Google Docs"], "each row says what it is")
         check(snapshot.items[0].createdAt == Date(timeIntervalSince1970: 1_799_000_000), "the time is when the file was last opened")
+
+        // A blank Drive title stays empty while real titles (including English UI words) are trimmed and kept verbatim.
+        let specialRows = [
+            driveRow("1SetSetSetSetSetSetSetSetSetSetSet00001", "  Settings  ", doc, opened: 1_799_000_000_000),
+            driveRow("1HisHisHisHisHisHisHisHisHisHisHis00001", "History", doc, opened: 1_798_000_000_000),
+            driveRow("1UntUntUntUntUntUntUntUntUntUntUnt00001", "Untitled", doc, opened: 1_797_000_000_000),
+            driveRow("1EmpEmpEmpEmpEmpEmpEmpEmpEmpEmpEmp00001", "", doc, opened: 1_796_000_000_000),
+        ]
+        let special = try refresh { _ in LiveFolderPluginResponse(status: 200, url: "https://drive.google.com/drive/recent", body: driveRecentPage(specialRows)) }
+        check((try? special.get().items.map(\.title)) == ["Settings", "History", "Untitled", ""],
+              "Drive trims real titles without rewriting them and leaves an empty title blank")
 
         // A switched-off kind stays out.
         let docsOnly = try refresh(["docs"]) { _ in LiveFolderPluginResponse(status: 200, url: "https://drive.google.com/drive/recent", body: page) }
@@ -679,13 +690,13 @@ enum LiveFolderProviderTests {
         check(asked.map(\.url).first == spaces && asked.count == 3 && asked.allSatisfy { $0.json != nil }, "Notion is asked with POSTs, Google not at all")
         check(asked[0].json == "{}" && Set(asked.dropFirst().compactMap { json(Data($0.json!.utf8))["spaceId"] as? String }) == [home, work],
               "each workspace is asked for its own pages")
-        check(pages.items.map(\.title) == ["Trip \"plan\" 計畫", "Q1", "Untitled"], "pages come newest opened first, a page in two workspaces once")
+        check(pages.items.map(\.title) == ["Trip \"plan\" 計畫", "Q1", ""], "pages come newest opened first, a page in two workspaces once, blank title left empty")
         check(pages.items[0].url == "https://app.notion.com/p/0a1b2c3d000040008000000000000001", "a row opens the page by its id")
         check(pages.items[0].subtitle == "Notion" && pages.items[0].createdAt == Date(timeIntervalSince1970: 1_798_000_000), "a row says Notion and when it was opened")
 
         // With Google: one list, by when each was opened.
         let both = try refresh(["docs", "notion"], respond: answer)
-        check((try? both.get().items.map(\.title)) == ["Trip \"plan\" 計畫", "Roadmap", "Q1", "Untitled"], "Google's files and Notion's pages share one list")
+        check((try? both.get().items.map(\.title)) == ["Trip \"plan\" 計畫", "Roadmap", "Q1", ""], "Google's files and Notion's pages share one list")
 
         // Signed out of one: the other's rows, a row to sign in, and the missing service's rows kept.
         func signedOut(of host: String) -> Respond {

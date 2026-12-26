@@ -46,6 +46,7 @@ enum PictureInPictureOverlayTests {
         twoFingersPastTheEdgeTuckItAway()
         theCursorGoesByWhereThePointerIs()
         chromiumsWindowIsOutOfTheWindowCycle()
+        theVideoIsThereAtOnceWithoutChromiumsFade()
         anAttachThatThrowsIsTriedAgain()
         anAttachThatKeepsThrowingGivesChromiumItsWindowBack()
         thePinchHelperEndsWithTheWindow()
@@ -799,6 +800,25 @@ enum PictureInPictureOverlayTests {
         window.close()
     }
 
+    // promise: #2889
+    /// Chromium fades its window in over half a second, a step at a time on the main thread, which a tab switch keeps
+    /// busy: the video came up late and in jumps. Arc's is there from one frame to the next, and so is Cra's.
+    @MainActor
+    private static func theVideoIsThereAtOnceWithoutChromiumsFade() {
+        let chrome = PictureInPictureChrome.shared
+        let window = chromiumWindow()
+        window.alphaValue = 0.01
+        chrome.videoEntered()
+        expect(window.alphaValue == 1, "shown at once: \(window.alphaValue)")
+        for step in [0.02, 0.3, 0.9, 1] { window.alphaValue = step; expect(window.alphaValue == 1, "a step of the fade (\(step)) leaves it: \(window.alphaValue)") }
+        let other = chromiumWindow()
+        other.alphaValue = 0.25
+        expect(abs(other.alphaValue - 0.25) < 0.01, "Chromium's other windows fade as they did: \(other.alphaValue)")
+        other.close()
+        chrome.videoLeft()
+        window.close()
+    }
+
     // promise: crash-pip-attach-exception
     /// AppKit can throw while it lays the overlay on Chromium's window, as a macOS 27.0 beta's remote view did and Cra
     /// quit. Caught, the attach is tried again a moment later, and the overlay goes on.
@@ -944,7 +964,10 @@ enum PictureInPictureOverlayTests {
         window.isReleasedWhenClosed = false
         window.title = "Picture in Picture"
         window.level = .floating
+        // Nothing of it shows on screen: Cra takes Chromium's window to full opacity (#2889).
         window.alphaValue = 0
+        window.backgroundColor = .clear
+        window.isOpaque = false
         window.orderFrontRegardless()
         return window
     }

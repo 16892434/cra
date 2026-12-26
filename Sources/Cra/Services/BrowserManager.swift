@@ -2183,7 +2183,10 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             if active { np.pictureInPicture.insert(id) } else { np.pictureInPicture.remove(id) }
         }
         awaitPictureInPicture(id, false)
-        log(id, active ? "enters Picture in Picture" : "leaves Picture in Picture")
+        // How long the video took to come out after its tab was left, for "the window takes seconds" (#2889).
+        let after = active && rt.pendingAutoPictureInPicture
+            ? rt.hiddenAt.map { " \(Int(clock.now.timeIntervalSince($0) * 1000)) ms after its tab was left" } : nil
+        log(id, active ? "enters Picture in Picture" + (after ?? "") : "leaves Picture in Picture")
         // WebKit's video goes to the system's own Picture in Picture window, with its own controls.
         if browser is WebKitBrowser {
             if !active {
