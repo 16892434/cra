@@ -56,3 +56,4 @@
 ^Sources/Cra/Services/PasswordSavePrompts\.swift	page-save-password,password-save-dialog-drawn
 ^Sources/Cra/Services/ExtensionInstallPrompts\.swift	extension-dialogs,extension-install-dialog-drawn
 ^Sources/Cra/Services/TranslatedSitePrompts\.swift	settings-translate-reset
+^(Packages/CraCore/Sources/CraCore/SpaceIconTint|Sources/Cra/UI/SpaceIconImage)\.swift	space-picture-tint

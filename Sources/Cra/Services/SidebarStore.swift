@@ -4765,7 +4765,7 @@ extension SidebarStore {
 
     @discardableResult
     /// `tintsIconImage`: the picture takes the theme's ink, as a symbol does (Space.iconImageTinted); the app says so
-    /// for a picture of one colour (SpaceIconImage.tintsByDefault), which the store, without AppKit, can't read.
+    /// for a picture of one colour (SpaceIconImage.isOneColour), which the store, without AppKit, can't read.
     func createSpace(title: String, emoji: String, symbol: String? = nil, iconImage: Data? = nil, tintsIconImage: Bool = false,
                      theme: SpaceTheme? = nil, focus: Bool = true) -> Space {
         let id = UUID()

@@ -17,8 +17,7 @@ import SwiftUI
 extension AppDelegate {
     /// True when one of its commands took the URL, false to go on to the next part.
     func debugURL3(_ u: URL, _ dict: [String: String]) -> Bool {
-        // spaceIconImage=<file>[&tint=0|1]: the current space's picture, as Change Space Icon… ▸ Image sets it, then its
-        // Tint with theme switch.
+        // spaceIconImage=<file>: the current space's picture, as Change Space Icon… ▸ Image sets it.
         if let path = dict["spaceIconImage"] {
             let id = store.focusedSpaceID(window: main.windowID)
             guard let data = SpaceIconImage.normalized(from: URL(fileURLWithPath: path)) else {
@@ -26,8 +25,7 @@ extension AppDelegate {
                 return true
             }
             SpaceIconImage.setPicture(data, space: id, in: store)
-            if let tint = dict["tint"], var s = store.space(id) { s.iconImageTinted = tint == "1" ? true : nil; store.updateSpace(s) }
-            CraLog.note("space icon image: tinted=\(store.space(id)?.tintsIconImage == true)")
+            CraLog.note("space icon image: one colour=\(store.space(id)?.iconImageTinted == true)")
             return true
         }
         // spaceEmoji=<emoji>: the current space's icon, as Change Space Icon… ▸ Emoji sets it.
@@ -36,7 +34,7 @@ extension AppDelegate {
             store.updateSpace(s)
             return true
         }
-        // spaceDockPictures=<label>: "space dock pictures <label>: <space> <mark>[ picture[ tinted]], …", what each dock
+        // spaceDockPictures=<label>: "space dock pictures <label>: <space> <mark>[ picture[ tinted| two shades]], …", what each dock
         // cell shows, its picture only while it's on screen.
         if let label = dict["spaceDockPictures"] {
             CraLog.note("space dock pictures \(label): \(SpaceDockView.debugPictures(ui: main.sidebarUI) ?? "none")")

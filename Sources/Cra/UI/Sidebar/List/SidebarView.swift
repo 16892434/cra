@@ -2607,9 +2607,7 @@ final class SpaceDockView: NSView {
                 return c
             }()
             // A dot until a theme is chosen, then the picked icon (SpaceCreationDraft.dockMark).
-            // A picture is tinted as it will be once the space is made (SidebarStore.createSpace).
-            c.show(icon: pending.themeChosen ? pending.icon : .none, title: L10n.tr("Create Space"),
-                   tinted: pending.icon.image.map(SpaceIconImage.tintsByDefault) ?? false)
+            c.show(icon: pending.themeChosen ? pending.icon : .none, title: L10n.tr("Create Space"))
         }
         for s in spaces {
             let c = cells[s.id] ?? {
@@ -2618,7 +2616,7 @@ final class SpaceDockView: NSView {
                 row.addSubview(c)
                 return c
             }()
-            c.show(icon: s.icon, title: s.title, tinted: s.tintsIconImage)
+            c.show(icon: s.icon, title: s.title)
         }
         // The spaces an agent works in wear its face, its tip naming the agents and how many of the space's tabs.
         let withAgents = MCPAgentPresence.spacesWithAgents(agentTabs, spaceOf: { store.spaceID(ofItem: $0) })
@@ -3064,22 +3062,20 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
     private let symbol = NSImageView()
     private var symbolName: String?
     /// A picture the user chose (Space.iconImage) in the emoji's place. It sits in `emojiHolder`, so
-    /// it gets the same dimming and desaturation as an emoji while the cell isn't lit, and shows in
-    /// its own colours while it is.
+    /// it gets the same dimming and desaturation as an emoji while the cell isn't lit.
     private let picture = NSImageView()
-    /// What `picture` shows: a picture and whether it's drawn in the ink. nil while it shows none.
-    private struct ShownPicture: Equatable { let data: Data; let tinted: Bool }
+    /// What `picture` shows, nil while it shows none. The two shades are drawn for one ink, so another ink draws them again.
+    private struct ShownPicture: Equatable { let data: Data; let style: SpaceIconTint.Style; var ink: NSColor?; var dark = false }
     private var shownPicture: ShownPicture?
-    /// The picture is drawn as a template in the ink (Space.iconImageTinted).
-    private var pictureTinted = false
     /// Arc's dot, outside `emojiHolder` so its own ink sets how faint it is.
     private let dot = CALayer()
     private var icon = SpaceIcon.none
     private var mark = SpaceDockMark.dot(diameter: SpaceDock.dotDiameter)
     /// What the cell shows for cra://debug?spaceDockPictures: its mark, then " picture" while the picture shows and
-    /// " tinted" when it's drawn in the ink.
+    /// " tinted" when it's drawn in the ink, or " two shades" of it.
     var pictureLabel: String {
-        markLabel + (picture.superview != nil && !picture.isHidden ? " picture" + (picture.image?.isTemplate == true ? " tinted" : "") : "")
+        guard picture.superview != nil, !picture.isHidden, let image = picture.image else { return markLabel }
+        return markLabel + " picture" + (image.isTemplate ? " tinted" : shownPicture?.style == .twoShades ? " two shades" : "")
     }
 
     /// What the cell draws, for the dock's debug readout: the emoji, the symbol's name or `dot8`.
@@ -3132,8 +3128,7 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-    func show(icon: SpaceIcon, title: String, tinted: Bool) {
-        pictureTinted = tinted
+    func show(icon: SpaceIcon, title: String) {
         self.icon = icon
         self.title = title
         setAccessibilityLabel(title)
@@ -3180,7 +3175,7 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
         emojiHolder.isHidden = { if case .dot = mark { return true } else { return false } }()
         dot.isHidden = !emojiHolder.isHidden
         symbol.contentTintColor = colors.textPrimary
-        // A tinted picture takes the symbol's ink (Space.iconImageTinted).
+        // A picture of one colour takes the symbol's ink (SpaceIconTint).
         picture.contentTintColor = colors.textPrimary
         let fade: SidebarHoverFade? = animated && !squeezed && window != nil && swipeInk == nil && !ReduceMotion.isOn ? .space : nil
         refreshInk(fade: fade)
@@ -3292,11 +3287,25 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
     }
 
     private func showPicture(_ data: Data?) {
-        // The picture and its tint are one thing drawn: either changing draws it again.
-        let shown = data.map { ShownPicture(data: $0, tinted: pictureTinted) }
+        let shown = data.map { data in
+            let style = SpaceIconTint.style(isOneColor: SpaceIconImage.isOneColour(data), open: selected)
+            return style == .twoShades ? ShownPicture(data: data, style: style, ink: colors.textPrimary, dark: colors.isDark)
+                : ShownPicture(data: data, style: style)
+        }
         guard shownPicture != shown else { return }
+        // The same picture as its space opens or closes fades, as the dock's ink does.
+        if let old = shownPicture, let shown, old.data == shown.data, old.style != shown.style, window != nil, !ReduceMotion.isOn {
+            let fade = CATransition(), c = SidebarHoverTiming.spaceDockCurve
+            fade.type = .fade
+            fade.duration = SidebarHoverTiming.spaceDock
+            fade.timingFunction = CAMediaTimingFunction(controlPoints: Float(c.x1), Float(c.y1), Float(c.x2), Float(c.y2))
+            picture.layer?.add(fade, forKey: "pictureStyle")
+        }
         shownPicture = shown
-        picture.image = shown.flatMap { SpaceIconImage.image($0.data, points: 16, template: $0.tinted) }
+        picture.image = shown.flatMap {
+            guard let ink = $0.ink else { return SpaceIconImage.picture($0.data, points: 16) }
+            return SpaceIconImage.twoShades($0.data, points: 16, ink: ink, dark: $0.dark)
+        }
         picture.isHidden = data == nil
         if picture.superview == nil { picture.imageScaling = .scaleProportionallyDown; emojiHolder.addSubview(picture) }
     }
