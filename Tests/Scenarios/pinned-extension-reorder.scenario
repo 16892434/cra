@@ -1,3 +1,4 @@
+# promise: #1836
 # Drag actual pin buttons, not the persistence API, in the toolbar, sidebar grid, and the URL field.
 # The same profile's order is reflected everywhere and survives a restart. A drop away from the pins does nothing.
 budget rss=1000 stalls50=40

@@ -44,7 +44,7 @@ struct PinnedExtensionsTests {
         #expect(pins.ids(inProfile: "Profile 2") == ["a", "b", "c"])
     }
 
-    @Test func pinGapsMapToNearestOriginalSlot() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1836")) func pinGapsMapToNearestOriginalSlot() {
         let row = [CGRect(x: 0, y: 0, width: 32, height: 28),
                    CGRect(x: 36, y: 0, width: 32, height: 28)]
         #expect(PinnedExtensions.nearestSlot(at: CGPoint(x: 33, y: 14), frames: row) == 0)
@@ -62,7 +62,7 @@ struct PinnedExtensionsTests {
         }
     }
 
-    @Test func droppingOnAnotherPinMovesInEitherDirection() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1836")) func droppingOnAnotherPinMovesInEitherDirection() throws {
         var pins = PinnedExtensions(shared: ["a", "b", "c", "d"])
         let moved1 = pins.move("a", onto: "c", inProfile: "Default")
         #expect(moved1)
@@ -75,7 +75,7 @@ struct PinnedExtensionsTests {
         #expect(restored == pins)
     }
 
-    @Test func droppingOnMissingOrSamePinDoesNotChangeTheProfile() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1836")) func droppingOnMissingOrSamePinDoesNotChangeTheProfile() {
         var pins = PinnedExtensions(shared: ["a", "b", "c"], profiles: ["Profile 1": ["x", "y"]])
         let moved3 = pins.move("a", onto: "a", inProfile: "Default")
         #expect(!moved3)
@@ -88,7 +88,7 @@ struct PinnedExtensionsTests {
         #expect(pins == PinnedExtensions(shared: ["a", "b", "c"], profiles: ["Profile 1": ["x", "y"]]))
     }
 
-    @Test func droppingOnAVisiblePinKeepsHiddenPinsInTheirRelativeOrder() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1836")) func droppingOnAVisiblePinKeepsHiddenPinsInTheirRelativeOrder() {
         var pins = PinnedExtensions(shared: ["a", "hidden1", "b", "hidden2", "c"])
         let moved7 = pins.move("c", onto: "a", inProfile: "Default")
         #expect(moved7)
