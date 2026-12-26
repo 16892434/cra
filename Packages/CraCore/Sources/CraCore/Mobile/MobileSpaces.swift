@@ -29,6 +29,8 @@ public enum MobileSpaces {
         public var depth: Int
         /// A folder's icon and glyph colour, as the Mac draws them (#1446).
         public var folder: FolderLook? = nil
+        /// A long press offers Edit and Remove (#2866): a tab, but not a live folder's, which fills itself.
+        public var isEditable = false
     }
 
     public struct SpaceView: Equatable, Identifiable {
@@ -89,22 +91,22 @@ public enum MobileSpaces {
         let byID = Dictionary(document.spaces.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let ordered = document.spaceOrder.compactMap { byID[$0] } + document.spaces.filter { !document.spaceOrder.contains($0.id) }
 
-        func rows(under parent: UUID, depth: Int) -> [Row] {
+        func rows(under parent: UUID, depth: Int, live: Bool = false) -> [Row] {
             guard let container = items[parent] else { return [] }
             return container.children.flatMap { id -> [Row] in
                 guard let item = items[id] else { return [] }
                 switch item.data {
                 case .tab(let tab):
                     let title = tabTitle(item: item, tab: tab)
-                    return [Row(id: id, kind: .tab(url: tab.url), title: title, depth: depth)]
+                    return [Row(id: id, kind: .tab(url: tab.url), title: title, depth: depth, isEditable: !live)]
                 case .folder:
                     let open = openFolders.contains(id)
                     let folder = Row(id: id, kind: .folder(open: open), title: item.title ?? L10n.tr("Folder"), depth: depth,
                                      folder: folderLook(item, moreFolderIcons: moreFolderIcons))
-                    return [folder] + (open ? rows(under: id, depth: depth + 1) : [])
+                    return [folder] + (open ? rows(under: id, depth: depth + 1, live: live || item.isLiveFolder) : [])
                 case .split, .container:
                     // A split's tabs are its children: listed one by one.
-                    return rows(under: id, depth: depth)
+                    return rows(under: id, depth: depth, live: live)
                 }
             }
         }
@@ -121,6 +123,12 @@ public enum MobileSpaces {
                              colors: space.theme.colors, rows: isLocked ? [] : pinned + newTabRow + header + today,
                              theme: space.theme, isLocked: isLocked)
         }
+    }
+
+    /// Whether a long press's Edit or Remove still holds for a tab (#2866): not once its Space locked, with the menu or the
+    /// rename box open, or the Mac took the tab away.
+    public static func canEdit(_ tab: UUID, in spaces: [SpaceView]) -> Bool {
+        spaces.contains { $0.rows.contains { $0.id == tab && $0.isEditable } }
     }
 
     /// Reads a synced `sidebar.json`, with the Mac's dates as it writes them (ISO 8601 text,

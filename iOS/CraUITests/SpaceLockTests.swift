@@ -105,6 +105,24 @@ final class SpaceLockTests: BrowserTestCase {
         unlockAndOpenInbox()
     }
 
+    // promise: #2866
+    /// The rename box has a tab's name in it: it goes with the tabs as the space locks.
+    func testTheRenameBoxGoesAsTheSpaceLocks() throws {
+        openSpaces(try macFolder())
+        XCTAssertTrue(spaceUnlock.waitForExistence(timeout: 5))
+        spaceUnlock.tap()
+        XCTAssertTrue(inbox.waitForExistence(timeout: 5))
+        inbox.press(forDuration: 1.2)
+        XCTAssertTrue(app.buttons["space-tab-edit"].waitForExistence(timeout: 5))
+        app.buttons["space-tab-edit"].tap()
+        XCTAssertTrue(app.alerts.textFields.firstMatch.waitForExistence(timeout: 5))
+        leaveAndComeBack()
+        XCTAssertTrue(app.alerts.firstMatch.waitForNonExistence(timeout: 5), "the box is gone")
+        XCTAssertTrue(spaceUnlock.waitForExistence(timeout: 5))
+        XCTAssertFalse(inbox.exists)
+        keep("rename-box-locked")
+    }
+
     // promise: #929
     /// A tab opened from the space locks with it as Cra is left: Unlock stands in place of its page, and its card in the
     /// tab switcher says nothing. Unlock brings the page back as it was.

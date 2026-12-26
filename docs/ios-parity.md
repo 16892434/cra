@@ -49,6 +49,11 @@ once a manifest lists it, the sidebar holds it, or it is 30 days old; a Mac igno
 handled for 60. Older Macs ignore the file and the key. Arc's small phone glyph on a phone pin in the desktop sidebar
 is not built.
 
+**A long press on a tab in the Spaces (#2866, not confirmed in Arc Search).** Its menu has Edit…, which names the tab, and
+Remove, which unpins a pinned tab and archives a Today tab. Both go in the same file: `rename`, `unpin` and `archive`
+requests. A Mac archives a Today tab only while it is still on the page the phone showed. A Mac on 1.0.5 or older skips
+`rename` and `archive`. A live folder's tabs have no menu, as the folder fills itself.
+
 **The reference.** Arc Search cannot be installed in the simulator (no App Store there, no Mac
 build). The footage and screenshots used are in `build/ios-reference/` of the worktree (not in
 git); [arc-search-reference.md](arc-search-reference.md) lists more. On 23 November 2026 Arc

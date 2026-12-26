@@ -82,6 +82,17 @@ final class SpacesModel: ObservableObject {
         fetchIcons(in: document)
     }
 
+    /// A tab's long-press menu (#2866): both go to the Mac, and show here at once.
+    func remove(_ tab: UUID) {
+        guard MobileSpaces.canEdit(tab, in: spaces) else { return }
+        SyncedSidebar.removeTab(tab) { [weak self] document in withAnimation(.easeInOut(duration: 0.25)) { self?.state = .spaces(document) } }
+    }
+
+    func rename(_ tab: UUID, to name: String) {
+        guard MobileSpaces.canEdit(tab, in: spaces) else { return }
+        SyncedSidebar.renameTab(tab, to: name) { [weak self] in self?.state = .spaces($0) }
+    }
+
     /// "Set up" keeps the prompt behind the how-to sheet (Arc's pushed-back card shows it) until
     /// that is closed; then, or after "No, thanks", the Spaces.
     func answerSharePrompt(setUp: Bool) {
@@ -111,6 +122,9 @@ final class SpacesModel: ObservableObject {
 struct SpacesView: View {
     @ObservedObject var model: SpacesModel
     @Environment(\.colorScheme) private var scheme
+    /// The tab whose name is being edited, and the name as typed.
+    @State private var renamed: UUID?
+    @State private var name = ""
 
     /// Measured on the 440 pt screen: name and close disc centred 40 pt below the sheet's top,
     /// rows 56 pt apart, 21 pt icons at x 29, text at x 61 (MobileSpaces.RowLook, #1744), a folder's rows 21 pt in.
@@ -169,6 +183,13 @@ struct SpacesView: View {
         .animation(.easeInOut(duration: 0.25), value: model.selected)
         .animation(.easeInOut(duration: 0.3), value: model.asksToShare)
         .onAppear { model.load() }
+        .alert(L10n.tr("Rename"), isPresented: Binding(get: { renamed != nil }, set: { if !$0 { renamed = nil } }), presenting: renamed) { tab in
+            TextField(L10n.tr("Name"), text: $name)
+            Button(L10n.tr("Cancel"), role: .cancel) {}
+            Button(L10n.tr("Save")) { model.rename(tab, to: name) }
+        }
+        // The box has the tab's name in it: it goes as the tab's Space locks.
+        .onChange(of: renamed.map { MobileSpaces.canEdit($0, in: spaces) }) { _, can in if can == false { renamed = nil } }
     }
 
     /// `-CraSyncedRowTypeReadout YES`: a hidden `synced-row-type` element says the rows' type and where their icons and
@@ -275,6 +296,14 @@ struct SpacesView: View {
                 label(row, palette: palette, icon: icon(for: url, palette: palette))
             }
             .buttonStyle(.plain)
+            .contextMenu {
+                if row.isEditable {
+                    Button { name = row.title; renamed = row.id } label: { Label(L10n.tr("Edit…"), systemImage: "pencil") }
+                        .accessibilityIdentifier("space-tab-edit")
+                    Button(role: .destructive) { model.remove(row.id) } label: { Label(L10n.tr("Remove"), systemImage: "trash") }
+                        .accessibilityIdentifier("space-tab-remove")
+                }
+            }
             .accessibilityIdentifier("space-tab-\(row.title)")
         }
     }

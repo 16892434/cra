@@ -9124,6 +9124,7 @@ enum StoreTests {
         syncKeepsASettingChangedBeforeTheOtherMacWrote()
         syncKeepsGlassWhenAnOlderMacOmitsIt()
         syncCarriesOutPinsFromThePhone()
+        syncCarriesOutRemovesAndNamesFromThePhone()
         syncPutsTabsLeftOnThePhoneInToday()
     }
 
@@ -10099,6 +10100,43 @@ enum StoreTests {
         let name = UUID().uuidString + ".png"
         let card = Easel.Item(kind: .image(file: name), frame: .init(x: 120, y: 160, width: 200, height: 100))
         return (Easel(title: title, items: [card]), [name: Data("the picture \(name)".utf8)])
+    }
+
+    // promise: #2866
+    /// Remove and Edit on a tab in the iPhone's Spaces: the Mac archives the Today tab, names the pinned one, and lists both
+    /// as handled. A Today tab the Mac has gone on to another page in stays open.
+    @MainActor
+    private static func syncCarriesOutRemovesAndNamesFromThePhone() {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("cra-sync-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let clock = ManualScheduler()
+        let store = SidebarStore(clock: clock)
+        let space = store.orderedSpaces[0]
+        let mail = store.createTab(url: "https://mail.example/", in: space.id, pinned: true, select: false)
+        let read = store.createTab(url: "https://news.example/story", in: space.id, select: false)
+        let used = store.createTab(url: "https://news.example/other", in: space.id, select: false)
+        let sync = SettingsSyncService(store: store, clock: clock, device: "Studio", deviceID: "studio")
+        expect(sync.enable(folder: folder) == .synced, "the Mac writes its bundle")
+        var phone = PhonePins()
+        phone.rename(tabID: mail.id, to: "Post", in: store.document, now: clock.now)
+        phone.remove(tabID: read.id, in: store.document, now: clock.now)
+        phone.remove(tabID: used.id, in: store.document, now: clock.now)
+        store.updateTab(used.id, url: "https://news.example/next", title: "Next")
+        let bundle = folder.appendingPathComponent(SettingsSync.folderName)
+        let encoder = JSONEncoder(); encoder.dateEncodingStrategy = .iso8601
+        try? encoder.encode(phone).write(to: bundle.appendingPathComponent(PhonePins.fileName(device: "PHONE-1")))
+        clock.advance(by: 10)
+        sync.poll()
+        expect(store.item(mail.id)?.title == "Post" && store.isPinned(mail.id), "the pinned tab has the phone's name")
+        expect(store.item(read.id) == nil && store.archive.first?.id == read.id && store.archive.first?.wasPinned == false,
+               "the Today tab removed on the phone is archived")
+        expect(store.item(used.id)?.tab?.url == "https://news.example/next", "one used on the Mac since stays")
+        let decoder = JSONDecoder(); decoder.dateDecodingStrategy = .iso8601
+        let listed = (try? Data(contentsOf: bundle.appendingPathComponent(SettingsSync.manifestName)))
+            .flatMap { try? decoder.decode(SyncManifest.self, from: $0) }?.phonePinsHandled ?? [:]
+        expect(phone.requests.count == 3 && Set(listed.keys).isSuperset(of: phone.requests.map(\.id)), "the manifest lists all three, for the phone to drop")
+        expect(store.integrityProblems().isEmpty, "the sidebar is sound")
     }
 
     // promise: #829

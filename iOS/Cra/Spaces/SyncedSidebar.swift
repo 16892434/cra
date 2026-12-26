@@ -161,15 +161,30 @@ enum SyncedSidebar {
     /// Pins the page in a Space, or a folder there, or unpins it where `existing` holds it (Arc Search's pin menu).
     /// The sheet and the menu show it at once; a Mac carries it out at its next look.
     static func togglePin(url: String, title: String, spaceID: UUID, folderID: UUID?, existing: UUID?) {
-        guard let folders = mac?.folders else { return }
-        PhonePinsStore.change(in: folders, { pins in
-            pins.toggle(url: url, title: title, spaceID: spaceID, folderID: folderID, existing: existing, now: Date())
-        }, done: { pins in
+        ask { pins, _ in pins.toggle(url: url, title: title, spaceID: spaceID, folderID: folderID, existing: existing, now: Date()) }
+    }
+
+    /// Remove and Edit in the Spaces sheet's long-press menu (#2866). `shown` gets the sidebar as it is after; a Mac
+    /// carries it out at its next look.
+    static func removeTab(_ id: UUID, shown: @escaping (SidebarDocument) -> Void) {
+        ask({ $0.remove(tabID: id, in: $1, now: Date()) }, shown: shown)
+    }
+
+    static func renameTab(_ id: UUID, to name: String, shown: @escaping (SidebarDocument) -> Void) {
+        ask({ $0.rename(tabID: id, to: name, in: $1, now: Date()) }, shown: shown)
+    }
+
+    /// Changes this phone's requests, given the Mac's sidebar with them in it, and shows the result everywhere.
+    private static func ask(_ body: @escaping (inout PhonePins, SidebarDocument) -> Void, shown: @escaping (SidebarDocument) -> Void = { _ in }) {
+        guard let read = mac else { return }
+        let document = read.shown
+        PhonePinsStore.change(in: read.folders, { body(&$0, document) }, done: { pins in
             guard var read = mac else { return }
             read.pins = pins
             mac = read
             sheet.remember(.spaces(read.shown), askedICloud: false)
             NotificationCenter.default.post(name: changed, object: nil)
+            shown(read.shown)
         })
     }
 
@@ -179,14 +194,7 @@ enum SyncedSidebar {
     /// A tab left on the phone, to a Space's Today (`MobileMacToday`): written beside the Mac's bundle with the pins; the
     /// Spaces sheet shows it at once and a Mac carries it out at its next look.
     static func send(_ request: PhonePins.Request) {
-        guard let folders = mac?.folders else { return }
-        PhonePinsStore.change(in: folders, { $0.requests.append(request) }, done: { pins in
-            guard var read = mac else { return }
-            read.pins = pins
-            mac = read
-            sheet.remember(.spaces(read.shown), askedICloud: false)
-            NotificationCenter.default.post(name: changed, object: nil)
-        })
+        ask { pins, _ in pins.requests.append(request) }
     }
 
     /// Whether the Mac's Spaces are on the phone already, without asking iCloud for them.
