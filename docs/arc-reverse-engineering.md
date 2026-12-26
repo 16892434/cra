@@ -921,6 +921,8 @@ the Extensions ▸ Picture in Picture menu item and the page's own `requestPictu
   use, at the same size (before, Arc's default size in the top-right corner).
 - [O] Appears in a single frame (120 Hz recording: luminance over the window area jumps from
   20.7 to 138.5 between two consecutive frames; no scale or fade).
+  Chromium 159 fades its window in over 0.5 s (`PictureInPictureWidgetFadeAnimator`), in steps on the main thread;
+  Cra ends that as it takes the window over (#2889, `PictureInPictureWindow.opacity`, scenario pip-no-fade).
 - [O] Nothing is drawn on hover, click or Space-pause: captures at 0, 0.3, 0.8, 2 s after
   entering with slow and fast pointer sweeps, after clicking the window (it becomes key; a 10×10
   helper window appears at 0,1107) and after pausing with Space are pixel-identical to idle apart
