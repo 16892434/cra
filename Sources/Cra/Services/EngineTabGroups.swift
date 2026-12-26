@@ -66,6 +66,7 @@ final class EngineTabGroups {
             }
             guard let made = EngineTabGroup.make(event, cards: cards, item: item, takesGroups: { !store.isStandalone(space: $0) },
                                                  folderTitles: titles) else { return }
+            let around = store.item(made.parent)
             let group = store.createFolder(named: made.name, in: made.parent, index: made.index).id
             store.setGroupColor(made.color, for: group)
             store.setGroupMaker(made.maker, for: group)
@@ -74,6 +75,7 @@ final class EngineTabGroups {
             // As the store saved them, so the next change tells the person's name and color from Cra's.
             linked.title = store.item(group)?.title
             linked.color = store.item(group)?.groupColor
+            linked.around = around
             links[id] = engineTakesEdits || standIn.holds(id) ? EngineTabGroup.shared(linked, event: event) : linked
             return
         }
@@ -98,7 +100,7 @@ final class EngineTabGroups {
         if !update.moveIn.isEmpty { store.moveItems(update.moveIn, to: link.group, index: nil) }
         // The engine's group closed: what the sidebar group still holds stays loose in its place, as chrome.tabs.ungroup
         // of every tab leaves the tabs in Chrome.
-        if update.separate { store.separateTabs(link.group) }
+        if update.separate { store.separateTabs(link.group, madeIn: link.around) }
         links[id] = after
         let linkedNow = Set(links.values.map(\.group))
         for (other, held) in links where other != id {

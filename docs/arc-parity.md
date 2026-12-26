@@ -154,7 +154,9 @@ it go after that tab's list, the tabs it opened and the tabs those opened, as Di
 below A, above them, as Arc 1.177.0 puts it in Today; *Deviation from Dia:* Dia 1.60.1's group puts it after them
 (measured 10 Dec 2026). Down to one
 tab it goes away and that tab is back in its place; renamed, or given a folder inside it
-by New Folder Inside or a drag (`LinkGroupFolder.taking`), it stays. Unlike other folders it lives in Today, as Dia's do
+by New Folder Inside or a drag (`LinkGroupFolder.taking`), it stays. A group an extension makes inside it keeps it only
+until the extension ungroups those tabs (`LinkGroupFolder.released`, scenario link-group-extension-group). Unlike other
+folders it lives in Today, as Dia's do
 (`LinkGroupFolder`, `SidebarItem.linkGroup`, scenario link-group-command-click).
 From a pane of a split in Today the whole split takes the tab's place, as one row, and the link's tab goes below it in
 the group (#1339, `LinkGroupFolder.row(of:)`, scenario link-group-split-command-click).
