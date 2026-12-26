@@ -10,6 +10,18 @@ built release app with a test profile. Note anything that fails in the release's
 
 ## Manual checks
 
+### Locked spaces
+
+- **Discussion #929:** the `space-lock` scenario answers macOS's prompt itself, so the real one needs a person. Right-click a
+  space, Lock Space…, then Unlock: macOS asks for Touch ID. Cancel leaves it locked. Three wrong fingers, a Mac without
+  Touch ID and a closed lid each offer the Mac's password, and it opens the space. Quit Cra and open it again: the space
+  is locked, and Remove Space Lock… asks and takes the lock off.
+- **Discussion #929, on an iPhone:** `SpaceLockTests` answers iOS's prompt itself, so the real one needs a person. With a
+  space locked on the Mac, tap Unlock in the phone's Spaces: iOS asks for Face ID. A face it doesn't know, Face ID turned
+  off for Cra in Settings and a phone without Face ID each offer the passcode, and it opens the space. Cancel leaves it
+  locked. Lock another space on the Mac with Cra open on the phone: its Unlock comes up by itself, over iCloud Drive and
+  over CloudKit.
+
 ### Themes and window chrome
 
 - **Clear glass favorites (Ideas #290):** on macOS 26, Settings ▸ Design ▸ Sidebar ▸ Liquid Glass sidebar controls with
@@ -139,11 +151,12 @@ built release app with a test profile. Note anything that fails in the release's
 - **#2810 (macOS 27.3 and later):** two Cra windows with a see-through theme, each on its own desktop. Open Mission Control
   with a slow three-finger swipe: no full-size shadow stays behind the shrinking window. Pick the other desktop: the first
   window's shadow isn't there, and it is under its window again back on the first one.
-  `window-shadow-mission-control-macos27` plays 27.3 on the macOS it runs on.
-- **#1238 (macOS 27 only):** with a window in macOS full screen, ⇧⌘N, then close the new window with the close
-  button in the title bar macOS slides down (and once with ⇧⌘W): it leaves full screen, closes, and Mission Control
-  shows no black "Fullscreen" Space left behind. macOS 26's own close takes the Space, so FullScreenWindowCloseTests
-  and `close-fullscreen-window-space` (the macOS 27 way forced) stand in; ask the reporter.
+  `window-shadow-mission-control-macos27` and `window-shadow-slow-swipe-macos27` play 27.3 and 27.4 on the macOS they run on.
+  Then put a Twitch video in full screen (Safari's engine): no thin outline of the window's shadow lies over the video.
+- **#1238, #2813 (macOS 27 only):** with a window in macOS full screen and the sidebar floating, ⇧⌘N, then close the new
+  window with the close button in the title bar macOS slides down (and once with ⇧⌘W): it closes at once, the first window
+  is back in full screen, and Mission Control shows no black "Fullscreen" Space left behind.
+  `close-fullscreen-window-space` and `floating-sidebar-panels-close-with-window` check it on the macOS they run on.
 
 ### Boosts
 
@@ -362,7 +375,8 @@ built release app with a test profile. Note anything that fails in the release's
 - **#2680:** turn on Settings ▸ Tabs & Links ▸ Behavior ▸ "Tuck Picture in Picture away at the screen's edge" and drag a
   playing video's window past the right edge with the mouse, held by its middle and by its right end: a strip with a chevron
   stays, and the sound goes on. Click the strip, then tuck it away again and drag the strip in: both times it is back where
-  it was. Then the left edge, with the Dock on that side too.
+  it was. Then the left edge, with the Dock on that side too. Then two fingers on the trackpad instead of the mouse, let go
+  slowly and with a flick: past the edge the window tucks away, and a flick from mid-screen still goes to a corner.
 - **#2400:** with Cra in full screen, a video in Picture in Picture on a desktop and another app in front, pinch and swipe
   over the window before any click: a pinch does nothing, and the app keeps the keyboard (type while you swipe). Click the
   window once, then pinch, slowly and fast: it resizes each time and the desktop stays. A second later Space and the arrow

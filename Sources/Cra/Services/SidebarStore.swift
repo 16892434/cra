@@ -68,6 +68,7 @@ final class SidebarStore {
         didSet {
             if !isLoadingInitialState { savePrefsIfChanged() }
             notifyItemReaders(of: oldValue)
+            followSpaceInFront()
         }
     }
 
@@ -102,8 +103,21 @@ final class SidebarStore {
     /// The browser window that menu commands, new tabs and the command bar act on:
     /// the one the user is in (AppDelegate follows the key window).
     @ObservationIgnored var activeWindowID = UUID() {
-        didSet { if !isStandalone(window: activeWindowID) { lastNormalWindowID = activeWindowID } }
+        didSet {
+            if !isStandalone(window: activeWindowID) { lastNormalWindowID = activeWindowID }
+            followSpaceInFront()
+        }
     }
+
+    /// Discussion #929: the spaces whose lock is open now. What the sidebar and the windows follow; never saved.
+    private(set) var openLocks: Set<UUID> = []
+    /// Which of them is in front, and when the others lock again (CraCore SpaceLockSession).
+    @ObservationIgnored private var lockSession = SpaceLockSession()
+    @ObservationIgnored private var lockAgain: (at: Date, work: ScheduledWork)?
+    /// Whether Cra is the app in use: a space is in front only then (AppDelegate).
+    @ObservationIgnored var appInUse = true { didSet { if appInUse != oldValue { followSpaceInFront() } } }
+    /// Told at once which spaces locked (none when one opened), with the store already hiding them.
+    @ObservationIgnored var onLocksChanged: (Set<UUID>) -> Void = { _ in }
 
     /// The normal window in use last: where links from other apps and the Library go
     /// while an incognito or Blank Window is in front.
@@ -178,6 +192,7 @@ final class SidebarStore {
     // MARK: Persistence
 
     private let sidebarFile = JSONStore<SidebarDocument>("sidebar.json", prettyPrinted: false)
+    @ObservationIgnored private var sidebarBackup: (document: SidebarDocument, windows: WindowPrefs)?
     private let archiveFile = ArchiveFile()
     private let prefsStore = JSONStore<WindowPrefs>("windows.json", prettyPrinted: false)
     private let settingsStore = JSONStore<AppSettings>("settings.json")
@@ -294,11 +309,6 @@ final class SidebarStore {
     @ObservationIgnored private var secondaryLoad: SecondaryLoad?
     /// The sidebar's tabs as sidebar.json had them, before auto-archive ran at launch.
     @ObservationIgnored private var tabsAtLaunch: Set<UUID> = []
-    /// The tabs whose Back lists stay on disk at launch: the latest closed (PageHistory.kept), and every tab this launch
-    /// began with, since auto-archive can close more at launch than those.
-    var pageHistoriesKept: Set<UUID> {
-        PageHistory.kept(sidebarTabs: Set(allTabs().map(\.id)), launchTabs: tabsAtLaunch, archive: archive.map(\.id))
-    }
 }
 
 private final class SecondaryLoad: @unchecked Sendable {
@@ -394,7 +404,32 @@ extension SidebarStore {
             pending.group.leave()
         }
 
-        let doc = sidebarFile.load(or: SidebarDocument.fresh)
+        let (doc, backup) = sidebarFile.loadProtectingBackup(or: SidebarDocument.fresh)
+        let loadedPrefs = prefsStore.load(or: { WindowPrefs() })
+        sidebarBackup = backup.map { ($0, loadedPrefs) }
+        let rawSettings = settingsStore.load(or: { AppSettings() })
+        var loaded = rawSettings
+        loaded.migrateToolbarDefault(arcShowsToolbar: ArcImporter.showsToolbar)
+        settings = loaded
+        installInitialSidebar(doc, windows: loadedPrefs)
+
+        if settings != rawSettings { scheduleSettingsSave() }
+        if !loadedPrefs.windows.isEmpty && prefs.withoutIncognito != loadedPrefs.withoutIncognito {
+            schedulePrefsSave()
+        }
+
+        if deferSecondaryLoad {
+            pending.group.notify(queue: .main) { [weak self] in
+                MainActor.assumeIsolated { self?.finishSecondaryLoadIfNeeded() }
+            }
+        } else {
+            waitForSecondaryLoad()
+        }
+    }
+
+    /// Local recovery uses the same repair, window selection and pinned-tab resets as a normal
+    /// launch. A document from sync would discard this Mac's Blank Windows.
+    private func installInitialSidebar(_ doc: SidebarDocument, windows: WindowPrefs) {
         for var s in doc.spaces {
             // An Auto theme saved before #677 gets today's dark half: its colours as Arc keeps them, not darkened.
             if let theme = SpaceThemeVariants.upgradedDarkHalf(s.theme) { s.theme = theme }
@@ -410,12 +445,7 @@ extension SidebarStore {
         profileFavorites = doc.profileFavorites ?? []
         spaceOrder = BlankWindow.spaceOrder(saved: doc.spaceOrder, spaces: doc.spaces)
         for it in doc.items { items[it.id] = it }
-        let loadedPrefs = prefsStore.load(or: { WindowPrefs() })
-        prefs = loadedPrefs
-        let rawSettings = settingsStore.load(or: { AppSettings() })
-        var loaded = rawSettings
-        loaded.migrateToolbarDefault(arcShowsToolbar: ArcImporter.showsToolbar)
-        settings = loaded
+        prefs = windows
         // Settings ▸ General ▸ "Reset pinned tabs when Cra opens" (PinnedLaunchReset): back on their pinned pages before
         // any page loads, so the selected one opens there too.
         if settings.resetPinnedTabsOnLaunch { for it in PinnedLaunchReset.reset(doc.items) { items[it.id] = it } }
@@ -436,19 +466,6 @@ extension SidebarStore {
         // Lists as the setting has them, also in a file an older Cra or a hand edit wrote.
         settings.sharedFavorites ? shareFavorites() : unshareFavorites()
         tabsAtLaunch = Set(allTabs().map(\.id))
-
-        if settings != rawSettings { scheduleSettingsSave() }
-        if !loadedPrefs.windows.isEmpty && prefs.withoutIncognito != loadedPrefs.withoutIncognito {
-            schedulePrefsSave()
-        }
-
-        if deferSecondaryLoad {
-            pending.group.notify(queue: .main) { [weak self] in
-                MainActor.assumeIsolated { self?.finishSecondaryLoadIfNeeded() }
-            }
-        } else {
-            waitForSecondaryLoad()
-        }
     }
 
     private func finishSecondaryLoadIfNeeded() {
@@ -690,9 +707,13 @@ extension SidebarStore {
         archiveGrowth = growth
     }
 
+    /// windows.json belongs to a sidebar that isn't the one in memory: the question whether to restore it is still open, or
+    /// its file couldn't be read. The stand-in's windows would lose its Blank Windows and open tabs.
+    private var keepsSavedWindows: Bool { sidebarBackup != nil || sidebarFile.isProtected }
+
     private func schedulePrefsSave(delay: TimeInterval = 0.4) {
         prefsStore.save(delay: delay) { [weak self] in
-            guard let self else { return nil }
+            guard let self, !keepsSavedWindows else { return nil }
             let clean = self.prefs.withoutIncognito
             self.lastSavedPrefs = clean
             return clean
@@ -740,7 +761,7 @@ extension SidebarStore {
         sidebarFile.saveNow(document)
         archiveFile.saveNow(archive)
         archiveGrowth = ArchiveGrowth(added: 0)
-        prefsStore.saveNow(cleanPrefs)
+        if !keepsSavedWindows { prefsStore.saveNow(cleanPrefs) }
         settingsStore.saveNow(settings)
         historyFile.saveNow(Array(history.values))
         rankingFile.saveNow(ranking)
@@ -1099,7 +1120,7 @@ extension SidebarStore {
                 if c.isTab { out.append(c) } else { walk(c.id, depth: depth + 1) }
             }
         }
-        for (sid, s) in spaces where !isStandalone(space: sid) {
+        for (sid, s) in spaces where !isStandalone(space: sid) && !isLocked(space: sid) {
             for c in [s.favoritesContainerID, s.pinnedContainerID, s.todayContainerID] where walked.insert(c).inserted {
                 walk(c, depth: 0)
             }
@@ -1209,10 +1230,10 @@ extension SidebarStore {
 
     func allTabs() -> [SidebarItem] { items.values.filter { $0.isTab } }
 
-    /// Both MCP discovery and direct ID access use the same private-tab boundary.
+    /// Both MCP discovery and direct ID access use the same private-tab boundary. A locked space's tabs are outside it (#929).
     func mcpTab(_ id: UUID) -> SidebarItem? {
         guard let item = items[id], item.isTab, !isIncognito(item: id),
-              spaceID(ofItem: id) != nil else { return nil }
+              spaceID(ofItem: id) != nil, !isLocked(item: id) else { return nil }
         return item
     }
 
@@ -1228,7 +1249,7 @@ extension SidebarStore {
     /// The rows a ⌘/⇧-click picks (SidebarRowPicks, #1972), in sidebar order: `listedTabIDs`' tab rows and the folder rows
     /// of Pinned and Today, open or closed. A live folder isn't one: its tabs are the service's.
     func pickableRows(in spaceID: UUID, window: UUID? = nil) -> [SidebarRowPicks.Row] {
-        guard let space = spaces[spaceID] else { return [] }
+        guard let space = spaces[spaceID], !isLocked(space: spaceID) else { return [] }
         var out: [SidebarRowPicks.Row] = []
         let showsLoaded = settings.showLoadedTabsInClosedFolders
         func walk(_ id: UUID, pinned: Bool) {
@@ -1270,14 +1291,14 @@ extension SidebarStore {
     /// Every tab of a space, favorites + pinned + today, in sidebar order, each pane of a split
     /// on its own (⌘1…⌘9 count a split once: `numberedTabs`).
     func visibleTabs(in spaceID: UUID) -> [SidebarItem] {
-        guard let space = spaces[spaceID] else { return [] }
+        guard let space = spaces[spaceID], !isLocked(space: spaceID) else { return [] }
         return tabs(under: space.favoritesContainerID) + tabs(under: space.pinnedContainerID) + tabs(under: space.todayContainerID)
     }
 
     /// Keyboard navigation follows the rows this window draws. Cycling visits each pane of a
     /// visible split; a numbered shortcut counts its row once and opens the focused pane.
     func shortcutTabs(in spaceID: UUID, window: UUID? = nil, onePerSplit: Bool = false, upTo limit: Int = .max) -> [UUID] {
-        guard let space = spaces[spaceID], limit > 0 else { return [] }
+        guard let space = spaces[spaceID], limit > 0, !isLocked(space: spaceID) else { return [] }
         var tabs: [UUID] = []
         func walk(_ ids: [UUID]) {
             for id in ids {
@@ -1406,8 +1427,9 @@ extension SidebarStore {
         }
     }
 
+    /// The tab open in the space, nil while the space is locked (#929): the tab stays its open one and is back when it opens.
     func selectedTabID(in spaceID: UUID, window: UUID? = nil) -> UUID? {
-        guard let id = self.window(window).selectedTabPerSpace[spaceID], items[id]?.isTab == true else { return nil }
+        guard !isLocked(space: spaceID), let id = self.window(window).selectedTabPerSpace[spaceID], items[id]?.isTab == true else { return nil }
         return id
     }
 
@@ -1896,9 +1918,11 @@ extension SidebarStore {
     /// (Arc archives Little Arcs with source `littleArc`). It never had a
     /// sidebar slot, so `sourceSpaceID` is nil and restore uses the focused space. `profile` (nil: Default) is the one
     /// its page was on: the command bar suggests it there only (#1019).
-    func archiveLittleWindowPage(url: String, title: String, profile: UUID?) {
+    /// `origin` is the space it was opened from when that one has a lock: its page is then hidden with the space's (#929).
+    func archiveLittleWindowPage(url: String, title: String, profile: UUID?, origin: UUID? = nil) {
         let it = SidebarItem.tab(url, title: title, parent: nil)
-        archiveInFront(ArchivedItem(archivedAt: clock.now, reason: .manual, sourceSpaceID: nil, wasPinned: false, item: it, fromLittleWindow: true,
+        let source = origin.flatMap { spaces[$0]?.isLockable == true ? $0 : nil }
+        archiveInFront(ArchivedItem(archivedAt: clock.now, reason: .manual, sourceSpaceID: source, wasPinned: false, item: it, fromLittleWindow: true,
                                     sourceProfile: CommandBarProfileScope.key(profile)))
         touch()
     }
@@ -1918,6 +1942,7 @@ extension SidebarStore {
     /// What the iPhone asked for through sync (PhonePins.plan, SettingsSyncService): each pinned tab at the end of its
     /// Space's pinned tabs or folder, as Arc puts a pin made on the phone, each tab it unpinned archived as
     /// unpinning it here would, and each tab it left at the top of a Space's Today, following the phone's page after.
+    /// A Today tab removed there is archived, and a tab named there takes the name (#2866).
     func applyPhonePins(_ steps: [PhonePins.Step]) {
         var added = false
         var unpinned: [UUID] = []
@@ -1927,8 +1952,10 @@ extension SidebarStore {
                 guard let parent = item.parentID, items[parent] != nil, items[item.id] == nil else { continue }
                 insertItem(item, into: parent, at: nil)
                 added = true
-            case .unpin(let id):
+            case .unpin(let id), .archive(let id):
                 unpinned.append(id)
+            case .rename(let id, let title):
+                rename(id, to: title)
             case .today(let item):
                 // A tab the phone left (u/VonkOne, Reddit 14 Dec 2026): at the top of the Space's Today, as a new tab goes.
                 guard let parent = item.parentID, items[parent] != nil, items[item.id] == nil else { continue }
@@ -1946,6 +1973,24 @@ extension SidebarStore {
     /// managers put each live page's own address back (BrowserManager.reassertLivePages).
     static let documentReplaced = Notification.Name("CraSidebarDocumentReplaced")
 
+    /// Once at launch, after profile cleanup but before the first window or sync. A backup can
+    /// still name a deleted profile. Keep the file in that case, never recreate the profile.
+    func offerSidebarRecovery(_ confirm: () -> Bool) {
+        guard let backup = sidebarBackup else { return }
+        let restores = backup.document.canRecover(deletedProfiles: ProfileCleanup.removedAtLaunch) && confirm()
+        // Until the answer windows.json stays the old sidebar's (keepsSavedWindows).
+        sidebarBackup = nil
+        guard restores else { return schedulePrefsSave() }
+        isLoadingInitialState = true
+        defer { isLoadingInitialState = false }
+        spaces.removeAll()
+        blankSpaceIDs.removeAll()
+        for id in items.all.keys { items[id] = nil }
+        installInitialSidebar(backup.document, windows: backup.windows)
+        sidebarFile.saveNow(document)
+        prefsStore.saveNow(prefs.withoutIncognito)
+    }
+
     /// The sidebar another Mac wrote to the sync folder (SettingsSyncService), in place of this
     /// one's: spaces, items, profiles and profile favorites. Incognito and Blank Windows keep their
     /// spaces; they are this Mac's windows, never in a synced document (`SidebarDocument.forSync`).
@@ -1954,7 +1999,11 @@ extension SidebarStore {
     func replace(document synced: SidebarDocument) {
         let previousAskProfiles = askProfileOwnership(of: allTabs().map(\.id))
         let previousSpaceProfiles = spaces.mapValues(\.profileID)
+        let wereLocked = lockedSpaces
         defer {
+            // A lock made or taken off on the other Mac.
+            let nowLocked = lockedSpaces
+            if nowLocked != wereLocked { onLocksChanged(nowLocked.subtracting(wereLocked)) }
             let changedSpaces = Set(previousSpaceProfiles.keys.filter { previousSpaceProfiles[$0]! != spaces[$0]?.profileID })
             notifyAskProfileChanges(previousAskProfiles, spaces: changedSpaces)
         }
@@ -4116,7 +4165,7 @@ extension SidebarStore {
     @discardableResult
     func reopenLastArchived() -> SidebarItem? {
         waitForSecondaryLoad()
-        guard let last = archive.first else { return nil }
+        guard let last = archive.first(where: { !isLocked(archived: $0) }) else { return nil }
         return restoreArchived(last.id, inPlace: true)
     }
 
@@ -4197,7 +4246,7 @@ extension SidebarStore {
 
     /// The removal ⌘Z can still undo: none once the favorite is back (Library, sync) or its list went.
     private var undoableRemovedFavorite: RemovedFavorite? {
-        guard let r = lastRemovedFavorite, items[r.container] != nil, r.items.allSatisfy({ items[$0.id] == nil }) else { return nil }
+        guard let r = lastRemovedFavorite, items[r.container] != nil, !isLocked(item: r.container), r.items.allSatisfy({ items[$0.id] == nil }) else { return nil }
         return r
     }
 
@@ -4215,8 +4264,8 @@ extension SidebarStore {
         if settings.reopenClosedTabCurrentSpaceOnly, spaces[here]?.favoritesContainerID != r.container { return false }
         let decision = ReopenClosedTab.next(
             closedPinned: closedPinnedTabs, closedPeek: peek,
-            archived: archive.filter(\.reopensAsLastClosed).map { ReopenClosedTab.ArchivedTab(id: $0.id, archivedAt: $0.archivedAt) },
-            isPinnedTabAvailable: { [weak self] id in self?.items[id] != nil && self?.isPinned(id) == true },
+            archived: archive.filter { $0.reopensAsLastClosed && !isLocked(archived: $0) }.map { ReopenClosedTab.ArchivedTab(id: $0.id, archivedAt: $0.archivedAt) },
+            isPinnedTabAvailable: { [weak self] id in self?.isPinned(id) == true && self?.isLocked(item: id) == false },
             isTabSelected: { [weak self] id in id == self?.selectedTabID(window: w) },
             isInCurrentSpace: closedInSpace(here),
             removedFavorite: ReopenClosedTab.RemovedFavorite(id: r.id, removedAt: r.removedAt))
@@ -4262,10 +4311,10 @@ extension SidebarStore {
         guard let decision = ReopenClosedTab.next(
             closedPinned: closedPinnedTabs,
             closedPeek: peek,
-            archived: archive.filter(\.reopensAsLastClosed).map { ReopenClosedTab.ArchivedTab(id: $0.id, archivedAt: $0.archivedAt) },
+            archived: archive.filter { $0.reopensAsLastClosed && !isLocked(archived: $0) }.map { ReopenClosedTab.ArchivedTab(id: $0.id, archivedAt: $0.archivedAt) },
             isPinnedTabAvailable: { [weak self] id in
                 guard let self else { return false }
-                return items[id] != nil && isPinned(id)
+                return items[id] != nil && isPinned(id) && !isLocked(item: id)
             },
             isTabSelected: { id in id == currentSelected },
             isInCurrentSpace: isInCurrentSpace,
@@ -4336,7 +4385,12 @@ extension SidebarStore {
         touch()
     }
 
+    /// A locked space's tabs aren't in the list it clears, and stay.
     func clearArchive() {
+        if !lockedSpaces.isEmpty {
+            waitForSecondaryLoad()
+            return removeFromArchive(shownArchive.map(\.id))
+        }
         if let pending = secondaryLoad {
             pending.archiveCleared = true
             pending.archiveRemovedIDs.removeAll()
@@ -4603,7 +4657,7 @@ extension SidebarStore {
     /// The Tabs menu can stop at the first ordinarily clearable row.
     func todayHasClearable(_ sid: UUID? = nil, playing: Set<UUID>, windowID: UUID? = nil) -> Bool {
         let w = window(windowID).id
-        guard let space = spaces[sid ?? focusedSpaceID(window: w)] else { return false }
+        guard let space = spaces[sid ?? focusedSpaceID(window: w)], !isLocked(space: space.id) else { return false }
         let selections = clearSelections(space.id, window: w)
         let rows = (items[space.todayContainerID]?.children ?? []).lazy.compactMap { self.items[$0] }.map { self.clearRow($0) }
         return TodayClear.archivesAny(rows, selected: selections.all, playing: playing)
@@ -4613,7 +4667,7 @@ extension SidebarStore {
     /// The tabs Clear on Today would archive now.
     func todayClearing(_ sid: UUID? = nil, playing: Set<UUID>, windowID: UUID? = nil) -> [UUID] {
         let w = window(windowID).id
-        guard let space = spaces[sid ?? focusedSpaceID(window: w)] else { return [] }
+        guard let space = spaces[sid ?? focusedSpaceID(window: w)], !isLocked(space: space.id) else { return [] }
         let selections = clearSelections(space.id, window: w)
         let rows = children(of: space.todayContainerID).map(clearRow)
         let archived = TodayClear.archived(rows, selected: selections.all, playing: playing)
@@ -4655,7 +4709,7 @@ extension SidebarStore {
     func oldTabsCard(window: UUID?) -> OldTabsCard.Card? {
         guard settings.asksToCleanUpAnyTabs else { return nil }
         let space = focusedSpace(window: window)
-        return spaceOrder.contains(space.id) ? oldTabsCard(space) : nil
+        return spaceOrder.contains(space.id) && !isLocked(space: space.id) ? oldTabsCard(space) : nil
     }
 
     private func oldTabsCard(_ space: Space) -> OldTabsCard.Card? {
@@ -4718,7 +4772,7 @@ extension SidebarStore {
 
     @discardableResult
     /// `tintsIconImage`: the picture takes the theme's ink, as a symbol does (Space.iconImageTinted); the app says so
-    /// for a picture of one colour (SpaceIconImage.tintsByDefault), which the store, without AppKit, can't read.
+    /// for a picture of one colour (SpaceIconImage.isOneColour), which the store, without AppKit, can't read.
     func createSpace(title: String, emoji: String, symbol: String? = nil, iconImage: Data? = nil, tintsIconImage: Bool = false,
                      theme: SpaceTheme? = nil, focus: Bool = true) -> Space {
         let id = UUID()
@@ -4763,6 +4817,8 @@ extension SidebarStore {
         }
         storedThemes[space.id] = nil
         spaces[space.id] = space
+        // An editor's copy can be older than the lock: only setLocked changes it.
+        spaces[space.id]?.locked = previous.locked
         touch()
     }
 
@@ -4855,8 +4911,8 @@ extension SidebarStore {
         // The space stands where a removed favorite does among what was closed: it comes back when it went last.
         let decision = ReopenClosedTab.next(
             closedPinned: closedPinnedTabs, closedPeek: peek,
-            archived: archive.filter(\.reopensAsLastClosed).map { ReopenClosedTab.ArchivedTab(id: $0.id, archivedAt: $0.archivedAt) },
-            isPinnedTabAvailable: { [weak self] id in self?.items[id] != nil && self?.isPinned(id) == true },
+            archived: archive.filter { $0.reopensAsLastClosed && !isLocked(archived: $0) }.map { ReopenClosedTab.ArchivedTab(id: $0.id, archivedAt: $0.archivedAt) },
+            isPinnedTabAvailable: { [weak self] id in self?.isPinned(id) == true && self?.isLocked(item: id) == false },
             isTabSelected: { [weak self] id in id == self?.selectedTabID(window: w) },
             isInCurrentSpace: closedInSpace(focusedSpaceID(window: w)),
             removedFavorite: ReopenClosedTab.RemovedFavorite(id: last.space.id, removedAt: last.deletedAt))
@@ -5052,6 +5108,91 @@ extension SidebarStore {
         spaces[id] = s
         if cid != nil { tabContainersChanged = true }  // a starter in use has a folder now: keep the list
         touch()
+    }
+
+    /// The tabs whose Back lists stay on disk at launch: the latest closed (PageHistory.kept), and every tab this launch
+    /// began with, since auto-archive can close more at launch than those.
+    var pageHistoriesKept: Set<UUID> {
+        PageHistory.kept(sidebarTabs: Set(allTabs().map(\.id)), launchTabs: tabsAtLaunch, archive: archive.map(\.id))
+    }
+
+    // MARK: Locked spaces (Discussion #929, not in Arc)
+
+    /// Lock Space (locked from now on) and Remove Space Lock. Never an incognito or Blank Window's, whose space goes with it.
+    func setLocked(_ locked: Bool, forSpace id: UUID) {
+        guard let space = spaces[id], !isStandalone(space: id), space.isLockable != locked else { return }
+        spaces[id]?.locked = locked
+        lockSession.lock(id)
+        openLocks = lockSession.open
+        touch()
+        onLocksChanged(locked ? [id] : [])
+    }
+
+    /// Opens a locked space after Touch ID or the password, until it locks again.
+    func unlock(space id: UUID) {
+        guard isLocked(space: id) else { return }
+        followSpaceInFront()
+        changeLocks { $0.unlock(id, at: clock.now) }
+    }
+
+    /// Lock Space Now.
+    func lock(space id: UUID) { changeLocks { $0.lock(id) } }
+
+    /// The Mac goes to sleep or its screen locked.
+    func lockAllSpaces() { changeLocks { $0.lockAll() } }
+
+    func lockState(space id: UUID) -> SpaceLock.State {
+        guard let space = spaces[id], space.isLockable else { return .off }
+        return openLocks.contains(id) ? .open : .locked
+    }
+
+    func isLocked(space id: UUID?) -> Bool { id.map { lockState(space: $0) == .locked } ?? false }
+
+    /// The spaces locked now.
+    var lockedSpaces: Set<UUID> { Set(spaces.keys.filter { isLocked(space: $0) }) }
+
+    /// Whether a tab, folder or list shows nowhere: each space that lists it is locked. A favorite a locked space shares with
+    /// an open one shows in that one (#154).
+    func isLocked(item id: UUID) -> Bool {
+        guard !lockedSpaces.isEmpty else { return false }
+        let ids = spaceIDs(ofItem: id)
+        return !ids.isEmpty && ids.allSatisfy { isLocked(space: $0) }
+    }
+
+    /// Whether a closed tab stays out of the Library, the command bar and ⇧⌘T: it was closed in a space that is locked.
+    func isLocked(archived entry: ArchivedItem) -> Bool { isLocked(space: entry.sourceSpaceID) }
+
+    /// The archive without the locked spaces' tabs: what lists show. `archive` itself is what is saved and synced.
+    var shownArchive: [ArchivedItem] {
+        guard !lockedSpaces.isEmpty else { return archive }
+        return archive.filter { !isLocked(archived: $0) }
+    }
+
+    /// Another space, window or app came to the front: the one left starts its fifteen minutes.
+    private func followSpaceInFront() {
+        guard !isLoadingInitialState, !spaceOrder.isEmpty, !prefs.windows.isEmpty else { return }
+        let front = appInUse ? focusedSpaceID(window: activeWindowID) : nil
+        guard front != lockSession.front else { return }
+        changeLocks { $0.bringToFront(front, at: clock.now) }
+    }
+
+    private func changeLocks(_ change: (inout SpaceLockSession) -> Void) {
+        let before = lockSession.open
+        change(&lockSession)
+        if lockSession.nextLock != lockAgain?.at {
+            lockAgain?.work.cancel()
+            lockAgain = lockSession.nextLock.map { due in
+                (due, clock.after(max(0, due.timeIntervalSince(clock.now))) { [weak self] in
+                    guard let self else { return }
+                    lockAgain = nil
+                    changeLocks { $0.lockAway(at: self.clock.now) }
+                })
+            }
+        }
+        guard lockSession.open != before else { return }
+        openLocks = lockSession.open
+        revision &+= 1
+        onLocksChanged(before.subtracting(openLocks).filter { spaces[$0]?.isLockable == true })
     }
 
     /// The space's own search engine by Chromium keyword (GitHub #306); nil searches the default.
