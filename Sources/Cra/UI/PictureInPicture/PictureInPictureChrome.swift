@@ -439,6 +439,11 @@ final class PictureInPictureChrome {
         overlays[ObjectIdentifier(window)] != nil || window is PictureInPictureOverlay
     }
 
+    /// Whether a window manager's size or place for `window` is refused (`PictureInPictureTuck.keepsItsFrame`).
+    func keepsItsFrame(_ window: NSWindow) -> Bool {
+        (overlays[ObjectIdentifier(window)]?.contentView as? PictureInPictureOverlayView)?.keepsItsFrame == true
+    }
+
     /// Whether a press gave the video's window the keyboard, and it still has it (#2394).
     var hasKeys: Bool { overlays.values.contains(where: \.isKeyWindow) }
 
@@ -522,6 +527,18 @@ final class PictureInPictureChrome {
             guard let w = o.parent, let view = o.contentView as? PictureInPictureOverlayView else { continue }
             let visible = (w.screen ?? NSScreen.main)?.visibleFrame ?? w.frame
             view.resized(toWidth: (visible.width * share).rounded())
+        }
+    }
+
+    /// `cra://debug?pipSnap=<width>x<height>`: the size a window manager gives the window once a drag of it ends at the
+    /// screen's edge (Rectangle's snap areas), set through accessibility as it does.
+    func debugSnap(_ size: String) {
+        let sides = size.split(separator: "x").compactMap { Double($0) }
+        guard sides.count == 2 else { return }
+        for o in overlays.values {
+            guard let w = o.parent else { continue }
+            w.accessibilitySetValue(NSValue(size: NSSize(width: sides[0], height: sides[1])), forAttribute: .size)
+            CraLog.note("pip: a window manager asked for \(size), it is \(Int(w.frame.width))x\(Int(w.frame.height))")
         }
     }
 
@@ -892,6 +909,11 @@ final class PictureInPictureOverlayView: NSView {
     /// The window is tucked away past the screen's edge, or on its way there (#2680).
     private(set) var tuck: PictureInPictureTuck? {
         didSet { if tuck != oldValue { (window as? PictureInPictureOverlay)?.showStrip(tuck?.side) } }
+    }
+    /// A window manager's snap leaves the window alone now (#2680, #332).
+    var keepsItsFrame: Bool {
+        PictureInPictureTuck.keepsItsFrame(tuckedAway: tuck != nil, moving: gesture.map { $0.isDragging && $0.edge == .none } ?? false,
+                                           landing: flight != nil)
     }
     /// Flying back from there: a double click on the strip isn't one on the video, which would send it to its tab.
     private var comingBack = false

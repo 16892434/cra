@@ -377,6 +377,9 @@ built release app with a test profile. Note anything that fails in the release's
   stays, and the sound goes on. Click the strip, then tuck it away again and drag the strip in: both times it is back where
   it was. Then the left edge, with the Dock on that side too. Then two fingers on the trackpad instead of the mouse, let go
   slowly and with a flick: past the edge the window tucks away, and a flick from mid-screen still goes to a corner.
+  With Rectangle running (it snaps windows dragged to an edge), push the pointer all the way to the edge: the window comes
+  back at its own size, and with the setting off it lands in the corner at its own size. `pip-tuck-window-manager` and
+  `pip-drop-window-manager` send its request without the pointer.
 - **#2400:** with Cra in full screen, a video in Picture in Picture on a desktop and another app in front, pinch and swipe
   over the window before any click: a pinch does nothing, and the app keeps the keyboard (type while you swipe). Click the
   window once, then pinch, slowly and fast: it resizes each time and the desktop stays. A second later Space and the arrow

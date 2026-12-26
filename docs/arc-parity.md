@@ -238,7 +238,9 @@ Cra's own, not in Arc (Victor's yes, 25 Dec 2026, #2680): Settings ▸ Tabs & Li
 away at the screen's edge", off by default. A drag well past the left or right edge, with the mouse or two fingers, leaves a
 strip of the window in sight and the video playing; a click on the strip, or a mouse drag of it into the screen, brings the
 window back where it was. With the switch off, at the other edges and on a flick that ends short of the edge the window goes
-into a corner, as Arc's does (`PictureInPictureTuck`, scenario pip-tuck-edge).
+into a corner, as Arc's does (`PictureInPictureTuck`, scenario pip-tuck-edge). A window manager
+that snaps windows dragged to an edge (Rectangle) can't size it tucked away, dragged or on its way to a corner (scenarios
+pip-tuck-window-manager, pip-drop-window-manager).
 
 Max ▸ Responsive tab titles (Cra's own, after Dia's demo of Responsive Tab Titles, Josh Miller, 10 Nov 2025), off by
 default, beside Tidy Tab Titles and dimmed while Apple Intelligence can't run: a tab title too long for its sidebar row
