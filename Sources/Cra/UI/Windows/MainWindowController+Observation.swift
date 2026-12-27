@@ -47,15 +47,15 @@ extension MainWindowController {
     /// battery at 20% or lower (#1483).
     /// See-through is the window's own opacity, which also follows the window going inactive (ShellView.onOpacityChange).
     /// A see-through window's shadow is drawn once under it (DrawnWindowShadow) instead of by macOS, which redraws it on
-    /// every change on screen; during a live resize, in full screen and on the way to and from the Dock (#2673) it is the
-    /// system's, which follows every frame.
+    /// every change on screen; during a live resize, in full screen, on the way to and from the Dock (#2673) and out of
+    /// Stage Manager's strip (#2887) it is the system's, which follows every frame.
     func refreshShadow() {
         guard let w = window else { return }
         let saving = store.settings.powerSaving.isActive(onBattery: PowerSource.shared.onBattery,
                                                          batteryLevel: PowerSource.shared.batteryLevel)
         let kind = WindowShadow.kind(seeThrough: !w.isOpaque, powerSaving: saving,
                                      fullScreen: w.styleMask.contains(.fullScreen) || fullScreenTransitioning, liveResize: w.inLiveResize,
-                                     inDock: dockTrip.inDock(at: CACurrentMediaTime()),
+                                     inDock: dockTrip.inDock(at: CACurrentMediaTime()) || stageTrip.comingOut(at: CACurrentMediaTime()),
                                      macOSMajor: DrawnWindowShadow.macOS.major, macOSMinor: DrawnWindowShadow.macOS.minor)
         // A closed window's children are gone (teardown); a late call doesn't hang a shadow on it again.
         if isTornDown { drawnShadow?.hide(); return }
@@ -65,6 +65,8 @@ extension MainWindowController {
             let drawn = drawnShadow ?? DrawnWindowShadow(owner: w)
             drawnShadow = drawn
             drawn.pageFullScreen = { [weak self] in self?.pageFullScreen ?? .none }
+            drawn.inStrip = { [weak self] in self?.stageTrip.isInStrip == true }
+            drawn.onUnseen = { [weak self] in self?.lookAtStage() }
             drawn.show(active: shell.windowActive)
         } else {
             drawnShadow?.hide()

@@ -40,6 +40,11 @@ final class DrawnWindowShadow {
     /// places the shadow again when that changes.
     var pageFullScreen: () -> DrawnShadowPlacement.PageFullScreen = { .none }
 
+    /// Whether the window is in Stage Manager's strip (WindowStageTrip, #2887).
+    var inStrip: () -> Bool = { false }
+    /// The shadow's window went out of sight, as when the window goes to the strip.
+    var onUnseen: () -> Void = {}
+
     private struct ImageKey: Hashable {
         var active: Bool
         var dark: Bool
@@ -131,10 +136,11 @@ final class DrawnWindowShadow {
         guard let owner, let panel, look != nil, panel.parent !== owner else { return }
         let page = pageFullScreen()
         // In a page's own full screen only a window the window server lists on the screen gets its shadow back.
-        let inFront = owner.isOnActiveSpace && (page == .none || listed(owner)?.onScreen == true)
+        let inFront = owner.isOnActiveSpace && (page == .none || Self.listed(owner)?.onScreen == true)
         switch DrawnShadowPlacement.of(windowShown: owner.isVisible, minimized: owner.isMiniaturized,
                                        windowOnSpaceInFront: inFront, shadowOnSpaceInFront: panel.isOnActiveSpace,
-                                       outForMissionControl: missionControl.isOut, pageFullScreen: page) {
+                                       outForMissionControl: missionControl.isOut, pageFullScreen: page,
+                                       inStrip: inStrip()) {
         case .under:
             if panel.level != owner.level { panel.level = owner.level }
             Self.syncSubLevel(of: panel, to: owner)
@@ -166,8 +172,9 @@ final class DrawnWindowShadow {
     }
 
     private func askMissionControl() {
-        let shrinks = windowShrinks
-        switch missionControl.tick(missionControl: shrinks || Self.missionControlListed()) {
+        let strip = inStrip()
+        let shrinks = !strip && windowShrinks
+        switch missionControl.tick(missionControl: shrinks || !strip && Self.missionControlListed(), inStrip: strip) {
         case .wait: return askMissionControlLater()
         case .takeOut:
             CraLog.note("window shadow: out for Mission Control" + (shrinks ? ", which shrinks the window" : ""))
@@ -187,11 +194,19 @@ final class DrawnWindowShadow {
     /// Whether the window server lists the window smaller than it is, as while Mission Control opens (ShadowInMissionControl).
     private var windowShrinks: Bool {
         guard let owner else { return false }
-        return ShadowInMissionControl.shrinks(frame: owner.frame.size, listed: listed(owner)?.frame.size)
+        return ShadowInMissionControl.shrinks(frame: owner.frame.size, listed: Self.listedSize(owner))
     }
 
+    /// The size the window server lists `window` at. `cra://debug?stageListed=<across>x<down>` stands in for Stage Manager's
+    /// strip, with those shares of the window's own size (#2887).
+    static func listedSize(_ window: NSWindow) -> CGSize? {
+        if let share = debugListedShare { return CGSize(width: window.frame.width * share.width, height: window.frame.height * share.height) }
+        return listed(window)?.frame.size
+    }
+    static var debugListedShare: CGSize?
+
     /// `window` as the window server lists it now.
-    private func listed(_ window: NSWindow) -> WindowCoverage.Listed? {
+    static func listed(_ window: NSWindow) -> WindowCoverage.Listed? {
         guard window.windowNumber > 0 else { return nil }
         let list = CGWindowListCopyWindowInfo([.optionIncludingWindow], CGWindowID(window.windowNumber)) as? [[String: Any]]
         return list?.first.flatMap(WindowCoverage.Listed.init)
@@ -347,6 +362,7 @@ final class DrawnWindowShadow {
         unseenObserver = NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: p, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, let panel = self.panel, !panel.occlusionState.contains(.visible) else { return }
+                self.onUnseen()
                 self.missionControlOpening(event: ShadowInMissionControl.shadowUnseen)
             }
         }

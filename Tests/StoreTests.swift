@@ -161,6 +161,7 @@ enum StoreTests {
             { collapsedPinnedPeek() },
             { collapsedPinnedShowsWithoutTheHeader() },
             { foldersArePerWindow() },
+            { folderClosedFromAnotherSpace() },
             { closeSuccessor() },
             { closeSuccessorWalksFurtherBack() },
             { closeInSidebarOrder() },
@@ -205,6 +206,7 @@ enum StoreTests {
             { groupsStayInTodayOnCards() },
             { aGroupSitsInsideAGroupInToday() },
             { aCommandClickGroupThatGetsAGroupStays() },
+            { aCommandClickGroupGoesAgainAfterAnExtensionsGroup() },
             { aGroupKeepsTheIconPicked() },
             { newGroupWithTabStaysWithOneTab() },
             { moveToGroupGoesToTheEnd() },
@@ -3400,6 +3402,17 @@ enum StoreTests {
         clock.advance(by: 121)
         store.expireLiveItems(olderThan: 120)
         expect(store.children(of: folder.id).map(\.tab?.liveItemURL) == [two.url], "hidden plugin items do not return")
+        let untitled = LiveFolderPluginItem(id: "untitled", url: "https://example.test/untitled", title: "")
+        store.applyPluginResults(.init(items: [untitled]), to: folder.id)
+        guard let untitledTab = store.children(of: folder.id).first(where: { $0.tab?.liveItemURL == untitled.url }) else {
+            return expect(false, "the untitled plugin item has a tab")
+        }
+        expect(untitledTab.tab?.savedTitle == "", "an untitled plugin item keeps savedTitle empty so it follows language changes")
+        expect(untitledTab.displayTitle == "Untitled", "an untitled plugin item displays the localized fallback")
+        store.updateTab(untitledTab.id, url: "https://example.test/other", title: "Other page")
+        store.updateTab(untitledTab.id, url: untitled.url, title: "Page title on return")
+        expect(store.item(untitledTab.id)?.tab?.savedTitle == "" && store.item(untitledTab.id)?.displayTitle == "Untitled",
+               "returning to an untitled plugin item restores its empty title and Untitled fallback")
         expect(store.integrityProblems().isEmpty, "plugin updates preserve sidebar integrity")
     }
 
@@ -5740,6 +5753,32 @@ enum StoreTests {
         expect(!store.isExpanded(folder.id), "opening it again in the first leaves the second's closed")
     }
 
+    /// A folder that closes while another space is in front keeps its own space's open tab in sight: one a drag opened,
+    /// when the drag ends after a swipe, and a group around a new group that ⌘Z takes back.
+    @MainActor
+    private static func folderClosedFromAnotherSpace() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        store.settings.folderCards = true
+        let home = store.createSpace(title: "Closed Folder Home", emoji: "🏠", focus: true)
+        let work = store.createSpace(title: "Closed Folder Work", emoji: "💼", focus: false)
+        _ = store.createTab(url: "https://example.net/work", in: work.id)
+        let folder = store.createFolder(named: "F", in: home.todayContainerID)
+        let inside = store.createTab(url: "https://example.com/inside", in: home.id, select: false, parent: folder.id)
+        _ = store.createTab(url: "https://example.com/hidden", in: home.id, select: false, parent: folder.id)
+        store.setExpanded(folder.id, true)
+        store.selectTab(inside.id)
+        store.focusSpace(work.id)
+        store.closeAgain(.init(folder: folder.id, inSight: []), window: store.activeWindowID)
+        expect(!store.isExpanded(folder.id) && store.peekedTabs(in: folder.id).map(\.id) == [inside.id],
+               "a folder a drag opened keeps its space's open tab in sight when the drag ends in another space")
+
+        store.focusSpace(home.id)
+        expect(store.newGroup(with: inside.id) != nil && store.isExpanded(folder.id), "a new group opens the closed folder around it")
+        store.focusSpace(work.id)
+        expect(store.undoNewGroup() && !store.isExpanded(folder.id), "⌘Z from another space closes the folder again")
+        expect(store.peekedTabs(in: folder.id).map(\.id) == [inside.id], "and its space's open tab stays in sight")
+    }
+
     // promise: #105
     /// The tab shown after ⌘W (Arc 1.171, GitHub #105): the one shown before while its page is
     /// loaded, else the Today neighbour above (below at the top), else nothing; it reads as read.
@@ -6870,6 +6909,56 @@ enum StoreTests {
         _ = store.createFolder(named: "New Folder", in: off.group, index: 0)
         expect(store.item(off.group)?.isLinkGroup == false,
                "with cards off New Folder Inside makes it the person's too")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    /// Open folders on cards: a ⌘-click group whose tab an extension grouped is a ⌘-click group again once the
+    /// extension ungrouped it (separateTabs(_:madeIn:), as EngineTabGroups calls it): it goes when the next tab closes, and
+    /// until then ⇧⌘T finds it for a tab closed meanwhile. It stays when the extension's last tab closed.
+    @MainActor
+    private static func aCommandClickGroupGoesAgainAfterAnExtensionsGroup() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        store.settings.folderCards = true
+        store.settings.groupCommandClickedLinks = true
+        defer { store.settings.folderCards = false; store.settings.groupCommandClickedLinks = false }
+        let sid = store.createSpace(title: "Links an extension groups", emoji: "🔗").id
+        guard let today = store.space(sid)?.todayContainerID else { return expect(false, "set up: the space Links an extension groups") }
+        /// A ⌘-click group of a tab and two links, the tab in the extension's group, as EngineTabGroups makes it.
+        func links(_ name: String) -> (before: SidebarItem, claude: UUID, tabs: [UUID])? {
+            var tabs = [store.createTab(url: "https://\(name).example/source", in: sid, select: false).id]
+            for n in 1...2 {
+                guard let slot = store.linkGroupSlot(for: tabs[0]) else { return nil }
+                tabs.append(store.createTab(url: "https://\(name).example/link\(n)", in: sid, select: false, parent: slot.parent,
+                                            index: slot.index, referrer: tabs[0]).id)
+            }
+            guard let before = store.item(tabs[0])?.parentID.flatMap({ store.item($0) }), before.isLinkGroup else { return nil }
+            let claude = store.createFolder(named: "Claude", in: before.id, index: 0).id
+            store.moveItem(tabs[0], to: claude, index: nil)
+            return (before, claude, tabs)
+        }
+
+        guard let one = links("one") else { return expect(false, "set up: an extension's group in a ⌘-click group") }
+        let whole = store.item(one.before.id)?.children.filter { $0 != one.claude } ?? []
+        for link in whole.reversed() { store.archiveTab(link, reason: .manual) }
+        expect(store.item(one.before.id)?.children == [one.claude], "its links closed, it stays around the extension's group")
+        store.separateTabs(one.claude, madeIn: one.before)
+        expect(store.item(one.before.id)?.children == [one.tabs[0]], "ungrouped, it holds its tab")
+        _ = store.reopenLastArchived()
+        expect(store.item(one.before.id)?.children == [one.tabs[0], whole[0]], "⇧⌘T: the link closed last, back into it")
+        store.archiveTab(whole[0], reason: .manual)
+        expect(store.item(one.before.id) == nil && store.item(one.tabs[0])?.parentID == today, "closed again, the group goes")
+
+        guard let two = links("two") else { return expect(false, "set up: a second one") }
+        store.archiveTab(two.tabs[0], reason: .manual)
+        store.separateTabs(two.claude, madeIn: two.before)
+        store.archiveTab(two.tabs[1], reason: .manual)
+        expect(store.item(two.before.id)?.children == [two.tabs[2]], "the extension's last tab closed: it stays with one tab")
+
+        guard let three = links("three") else { return expect(false, "set up: a third one") }
+        store.rename(three.before.id, to: "Trip")
+        store.separateTabs(three.claude, madeIn: three.before)
+        store.archiveTabs(three.tabs, reason: .manual)
+        expect(store.item(three.before.id)?.children == [], "renamed meanwhile, it is the person's and stays")
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
     }
 

@@ -1676,6 +1676,12 @@ extension AppDelegate {
                         "recording=\(ShortcutRecorder.current?.recording?.action ?? "-") drawn=\(ShortcutsDetailProbe.chips["captureFullPage"] ?? "-") marked=\(marked.isEmpty ? "-" : marked.joined(separator: ","))")
             return true
         }
+        // shortcutNames=<label>: Settings ▸ Shortcuts' list width, whether any command's name was drawn, and those cut off (#2871).
+        if let label = dict["shortcutNames"] {
+            let cut = ShortcutsDetailProbe.cutNames
+            CraLog.note("shortcut names \(label): list=\(Int(ShortcutsDetailProbe.list)) drawn=\(ShortcutsDetailProbe.names.isEmpty ? "none" : "some") cut=\(cut.isEmpty ? "-" : cut.joined(separator: ","))")
+            return true
+        }
         // shortcutRings=<label>: how many rings have left the chip that records now, 0 with none recording (#2156).
         if let label = dict["shortcutRings"] {
             CraLog.note("shortcut rings \(label): \(ShortcutsDetailProbe.rings)")

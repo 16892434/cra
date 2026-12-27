@@ -7,6 +7,8 @@
 //   key previous-app <pid>     ⌘⇥, as a hand switches back to the app it was in: brings <pid> forward if it was the app
 //                        before the one in front (#1280); prints "front" once <pid> is the frontmost app, or what is in
 //                        front instead and exits 3
+//   key little-window <pid>    ⌥⌘N (New Little Window from any app), with another app than <pid> in front (#607); prints
+//                        "pressed", or that <pid> is in front and exits 3
 //   key slow-swipe <pid>       three fingers swiped slowly up a trackpad to half way into Mission Control, and back down, as
 //                        the trackpad reports it, with <pid> in front (#2810); prints "swiped" once Mission Control is
 //                        gone, or what is in front, or that it is still up, and exits 3
@@ -85,8 +87,9 @@ static BOOL InFront(pid_t pid) {
 int main(int argc, const char* argv[]) {
   @autoreleasepool {
     if (argc < 3 || (strcmp(argv[1], "previous-space") != 0 && strcmp(argv[1], "previous-app") != 0
-                     && strcmp(argv[1], "next-window") != 0 && strcmp(argv[1], "slow-swipe") != 0)) {
-      fprintf(stderr, "usage: key previous-space|previous-app|next-window|slow-swipe <pid>\n");
+                     && strcmp(argv[1], "next-window") != 0 && strcmp(argv[1], "slow-swipe") != 0
+                     && strcmp(argv[1], "little-window") != 0)) {
+      fprintf(stderr, "usage: key previous-space|previous-app|next-window|little-window|slow-swipe <pid>\n");
       return 2;
     }
     pid_t pid = atoi(argv[2]);
@@ -127,6 +130,17 @@ int main(int argc, const char* argv[]) {
       CGEventFlags flags[4] = {kCGEventFlagMaskCommand, kCGEventFlagMaskCommand, kCGEventFlagMaskCommand, 0};
       Press(4, keys, downs, flags);
       [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.5]];
+      printf("pressed\n");
+      return 0;
+    }
+    if (strcmp(argv[1], "little-window") == 0) {
+      if (InFront(pid)) { printf("in front: pid %d, the shortcut is pressed in another app\n", pid); return 3; }
+      // Option and Command held around the N, as a keyboard sends them (58: left option, 55: left command, 45: N on a US layout).
+      const CGEventFlags both = kCGEventFlagMaskAlternate | kCGEventFlagMaskCommand;
+      CGKeyCode keys[6] = {58, 55, 45, 45, 55, 58};
+      bool downs[6] = {true, true, true, false, false, false};
+      CGEventFlags flags[6] = {kCGEventFlagMaskAlternate, both, both, both, kCGEventFlagMaskAlternate, 0};
+      Press(6, keys, downs, flags);
       printf("pressed\n");
       return 0;
     }
