@@ -175,6 +175,9 @@ CRA_EXPORT @interface CraSSLStatus : NSObject
 /// The page's context menu: "Translate to <language>" (GitHub #1201). The app translates the page as Arc's
 /// translate popover does (on the Mac from macOS 15); without it Chromium translates. Engine only.
 - (void)browserRequestsPageTranslation:(CraBrowser *)browser;
+/// The words for that row as the menu opens, nil for Chromium's own: "Use Original" on a translated page, where
+/// `browserRequestsPageTranslation:` then puts the page's own words back (GitHub #2895).
+- (nullable NSString *)browserPageTranslationMenuTitle:(CraBrowser *)browser;
 /// The page's context menu on selected text: "Translate “…”", shown on the Mac via Apple's on-device
 /// `TranslationSession` in Cra's own popover (macOS 15+, #2131). `rect` is the selection's bounds in
 /// page points from the top left (zero when unknown). Without it the menu has no such item.

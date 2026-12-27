@@ -833,3 +833,7 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
     window). In Dark it was Chrome's white logo, a file of its own that -7's rebrand left (`chrome_logo_dark.svg`); in
     Light it was Cra's icon in full colour. Now it's Cra's mark, white in Dark and black in Light, as Arc's header has
     a white and a dark logo. chrome://theme/current-channel-logo stays Cra's icon. Scenario `chromium-page-logo`.
+- 27 Dec 2026: **engine-159.0.8154.113-33**: the page menu's translate row can read "Use Original" (#2895), `bridge.mm` only.
+  - As the menu opens the engine asks the app for that row's words (`browserPageTranslationMenuTitle:`): "Use Original" on
+    a translated page, nil for Chromium's "Translate to <language>". The press still goes to
+    `browserRequestsPageTranslation:`, which does what the row said. Scenario `translate-page-menu-original`.

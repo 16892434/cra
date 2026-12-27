@@ -183,6 +183,8 @@ final class TabRuntime {
     var translation: PageTranslation? {
         chromiumTranslation.map { OnDeviceTranslation.state($0, page: onDeviceTranslation) }
     }
+    /// The page menu's translate row said "Use Original" when the menu opened (#2895): a press does what it said.
+    var pageMenuOffersOriginal = false
     /// Pop-ups Chromium's blocker held back on the page (#357), for the blocked pop-ups button.
     var blockedPopups = BlockedPopups()
     /// Reader over the page while it is open (#1202; the window's ReaderOverlayView), and how much article the page had

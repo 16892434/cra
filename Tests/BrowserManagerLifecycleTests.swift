@@ -644,6 +644,7 @@ enum BrowserManagerLifecycleTests {
         devToolsPickerKeysCase()
         extensionTabActivationCase()
         await translationCase()
+        await translationMenuCase()
         await beforeUnloadCase()
         nowPlayingCase()
         await visibleVideoPlaybackCase()
@@ -4320,6 +4321,34 @@ enum BrowserManagerLifecycleTests {
                "Show Original goes back to the page's language, with Arc's toast")
         manager.browser(rt.browser, didChangeTranslateState: "{}")
         expect(rt.translation?.offersTranslation == true, "a page with no translate client's empty state changes nothing")
+        manager.closeAll()
+    }
+
+    /// The page menu's translate row on a translated page reads "Use Original" and goes back (#2895). The press does what
+    /// the row said when the menu opened, and translates where nobody asked for a title (an older engine).
+    // promise: #2895
+    @MainActor
+    private static func translationMenuCase() async {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let observer = Observer()
+        manager.delegate = observer
+        let id = store.createTab(url: "https://lenta.test/menu").id
+        manager.show(id, focus: false)
+        let rt = manager.runtime(for: id)!
+        let original = #"{"url":"https://lenta.test/menu","source":"ru","current":"ru","target":"en","available":true}"#
+        let translated = #"{"url":"https://lenta.test/menu","source":"ru","current":"en","target":"en","available":true,"translated":true}"#
+        expect(manager.browserPageTranslationMenuTitle(rt.browser) == nil, "a page with no translate state keeps Chromium's row")
+        manager.browser(rt.browser, didChangeTranslateState: original)
+        expect(manager.browserPageTranslationMenuTitle(rt.browser) == nil, "a page in its own language keeps Translate to <language>")
+        manager.browser(rt.browser, didChangeTranslateState: translated)
+        expect(manager.browserPageTranslationMenuTitle(rt.browser) == "Use Original", "a translated page's row reads Use Original")
+        manager.browserRequestsPageTranslation(rt.browser)
+        rt.browser.reply(to: "Cra.revertTranslation", with: original)
+        await drainMainQueue()
+        expect(rt.translation?.translated == false && observer.translationToasts == ["Translated back to Russian"],
+               "Use Original goes back to the page's language, with Arc's toast")
+        expect(manager.browserPageTranslationMenuTitle(rt.browser) == nil, "the row is Chromium's again after going back")
         manager.closeAll()
     }
 

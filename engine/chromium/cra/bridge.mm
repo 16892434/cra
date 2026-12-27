@@ -2208,6 +2208,13 @@ void BuildArcMenu(content::WebContents* contents, const content::ContextMenuPara
       model->RemoveItemAt(before);
     }
   }
+  // A translated page's row goes back to the original (#2895).
+  if (std::optional<size_t> translate = model->GetIndexOfCommandId(IDC_CONTENT_CONTEXT_TRANSLATE);
+      translate && [page.delegate respondsToSelector:@selector(browserPageTranslationMenuTitle:)]) {
+    if (NSString* title = [page.delegate browserPageTranslationMenuTitle:page]; title.length > 0) {
+      model->SetLabel(*translate, base::SysNSStringToUTF16(title));
+    }
+  }
   // Selected text: Search <engine> for "…" before Copy (not with a link).
   std::optional<size_t> search = model->GetIndexOfCommandId(IDC_CONTENT_CONTEXT_SEARCHWEBFOR);
   std::optional<size_t> copy = model->GetIndexOfCommandId(IDC_CONTENT_CONTEXT_COPY);
