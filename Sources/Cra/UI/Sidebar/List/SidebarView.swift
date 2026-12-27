@@ -1325,10 +1325,6 @@ final class SidebarTopBarView: NSView {
             ? SidebarHeaderLayout.toggleX(width: Double(bounds.width), afterLights: afterLights, developer: devNav)
             : afterLights
         let size = toggle.size.width
-        if navRow {
-            toggle.glyphDrop = 0
-            return NSRect(x: x, y: CraMetrics.titleRowCenter - size / 2, width: size, height: size)
-        }
         // Arc's box stands 1 pt above the lights, its glyph on them (#1730, from giladgd's captures in #942); the
         // toggle's glyph drops half a point less, its ink then centred on them (#2206).
         let box = SidebarHeaderLayout.titleRowBox(centre: Double(CraMetrics.titleRowCenter), height: Double(size))
@@ -1356,11 +1352,13 @@ final class SidebarTopBarView: NSView {
             }
         }
         if compact {
-            // ← → ↻ 2 pt apart (32 pt), 6 pt from the edge, centred on the same line.
+            // ← → ↻ 2 pt apart (32 pt), 6 pt from the edge, their boxes 1 pt above the lights beside the toggle's and
+            // their glyphs on them, as Arc's (AX: all four at y 7 beside lights at y 16..32, #2893).
             if navRow, !narrow {
                 for (b, box) in zip(nav, SidebarHeaderLayout.navButtons(width: Double(w))) {
-                    b.frame = NSRect(x: box.x, y: CraMetrics.titleRowCenter - box.size / 2, width: box.size, height: box.size)
-                    b.glyphDrop = 0
+                    let row = SidebarHeaderLayout.titleRowBox(centre: Double(CraMetrics.titleRowCenter), height: box.size)
+                    b.frame = NSRect(x: box.x, y: CGFloat(row.y), width: box.size, height: box.size)
+                    b.glyphDrop = CGFloat(row.glyphDrop)
                 }
             }
             pill.frame = NSRect(x: 8, y: CraMetrics.titleAreaHeight + 2, width: w - 16, height: pill.height)
