@@ -2437,10 +2437,9 @@
 "Apple Intelligence, loading" = "Apple Intelligence、読み込み中";
 "Drop a PNG or SVG here" = "PNGまたはSVGをここにドロップ";
 "Choose Another…" = "ほかの画像を選択…";
-"Tint with theme" = "テーマの色を付ける";
 "That file isn't a picture Cra can read." = "このファイルは、Craで読み込める画像ではありません。";
 "Drawn in the theme's colour, as the symbols are." = "記号と同じように、テーマの色で表示します。";
-"Shown in full colour when the space is open, faded when it isn't." = "スペースを開いているときは元の色で、開いていないときは薄く表示します。";
+"Shown in full colour when the space is open, in the theme's colour when it isn't." = "スペースを開いているときは元の色で、開いていないときはテーマの色で表示します。";
 "Choose a PNG or SVG for this space's icon" = "このスペースのアイコンに使うPNGまたはSVGを選択してください";
 "Choose" = "選択";
 
@@ -3504,6 +3503,9 @@
 "Today in %@" = "%@の“今日”";
 "Today tab group" = "今日のタブ";
 "Incognito tab" = "シークレットタブ";
+"Locked tab" = "ロックされたタブ";
+"Locked" = "ロック中";
+"This space is locked" = "このスペースはロックされています";
 "New tab" = "新規タブ";
 "Show Bottom Bar" = "下部のバーを表示";
 "Downloaded %@" = "“%@”をダウンロードしました";
@@ -3691,6 +3693,7 @@
 /* iPhone: what iOS shows when Cra asks for access */
 "Cra opens the camera when a page asks you to take a photo or video, such as for an upload." = "アップロードなどのために、ページから写真やビデオの撮影を求められたときに、カメラを使用します。";
 "Cra listens when you search by voice." = "声で検索するときに、音声を聞き取ります。";
+"Cra opens the spaces you locked on your Mac with Face ID." = "Macでロックしたスペースを開くときに、Face IDを使用します。";
 "Cra saves the pictures you choose to save from a page to your photos." = "ページで保存を選んだ画像を、写真ライブラリに保存します。";
 "Cra turns what you say into a search, on this device." = "話した内容を、このデバイス上で検索語に変換します。";
 
