@@ -206,6 +206,7 @@ enum StoreTests {
             { groupsStayInTodayOnCards() },
             { aGroupSitsInsideAGroupInToday() },
             { aCommandClickGroupThatGetsAGroupStays() },
+            { aCommandClickGroupGoesAgainAfterAnExtensionsGroup() },
             { aGroupKeepsTheIconPicked() },
             { newGroupWithTabStaysWithOneTab() },
             { moveToGroupGoesToTheEnd() },
@@ -6908,6 +6909,56 @@ enum StoreTests {
         _ = store.createFolder(named: "New Folder", in: off.group, index: 0)
         expect(store.item(off.group)?.isLinkGroup == false,
                "with cards off New Folder Inside makes it the person's too")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    /// Open folders on cards: a ⌘-click group whose tab an extension grouped is a ⌘-click group again once the
+    /// extension ungrouped it (separateTabs(_:madeIn:), as EngineTabGroups calls it): it goes when the next tab closes, and
+    /// until then ⇧⌘T finds it for a tab closed meanwhile. It stays when the extension's last tab closed.
+    @MainActor
+    private static func aCommandClickGroupGoesAgainAfterAnExtensionsGroup() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        store.settings.folderCards = true
+        store.settings.groupCommandClickedLinks = true
+        defer { store.settings.folderCards = false; store.settings.groupCommandClickedLinks = false }
+        let sid = store.createSpace(title: "Links an extension groups", emoji: "🔗").id
+        guard let today = store.space(sid)?.todayContainerID else { return expect(false, "set up: the space Links an extension groups") }
+        /// A ⌘-click group of a tab and two links, the tab in the extension's group, as EngineTabGroups makes it.
+        func links(_ name: String) -> (before: SidebarItem, claude: UUID, tabs: [UUID])? {
+            var tabs = [store.createTab(url: "https://\(name).example/source", in: sid, select: false).id]
+            for n in 1...2 {
+                guard let slot = store.linkGroupSlot(for: tabs[0]) else { return nil }
+                tabs.append(store.createTab(url: "https://\(name).example/link\(n)", in: sid, select: false, parent: slot.parent,
+                                            index: slot.index, referrer: tabs[0]).id)
+            }
+            guard let before = store.item(tabs[0])?.parentID.flatMap({ store.item($0) }), before.isLinkGroup else { return nil }
+            let claude = store.createFolder(named: "Claude", in: before.id, index: 0).id
+            store.moveItem(tabs[0], to: claude, index: nil)
+            return (before, claude, tabs)
+        }
+
+        guard let one = links("one") else { return expect(false, "set up: an extension's group in a ⌘-click group") }
+        let whole = store.item(one.before.id)?.children.filter { $0 != one.claude } ?? []
+        for link in whole.reversed() { store.archiveTab(link, reason: .manual) }
+        expect(store.item(one.before.id)?.children == [one.claude], "its links closed, it stays around the extension's group")
+        store.separateTabs(one.claude, madeIn: one.before)
+        expect(store.item(one.before.id)?.children == [one.tabs[0]], "ungrouped, it holds its tab")
+        _ = store.reopenLastArchived()
+        expect(store.item(one.before.id)?.children == [one.tabs[0], whole[0]], "⇧⌘T: the link closed last, back into it")
+        store.archiveTab(whole[0], reason: .manual)
+        expect(store.item(one.before.id) == nil && store.item(one.tabs[0])?.parentID == today, "closed again, the group goes")
+
+        guard let two = links("two") else { return expect(false, "set up: a second one") }
+        store.archiveTab(two.tabs[0], reason: .manual)
+        store.separateTabs(two.claude, madeIn: two.before)
+        store.archiveTab(two.tabs[1], reason: .manual)
+        expect(store.item(two.before.id)?.children == [two.tabs[2]], "the extension's last tab closed: it stays with one tab")
+
+        guard let three = links("three") else { return expect(false, "set up: a third one") }
+        store.rename(three.before.id, to: "Trip")
+        store.separateTabs(three.claude, madeIn: three.before)
+        store.archiveTabs(three.tabs, reason: .manual)
+        expect(store.item(three.before.id)?.children == [], "renamed meanwhile, it is the person's and stays")
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
     }
 

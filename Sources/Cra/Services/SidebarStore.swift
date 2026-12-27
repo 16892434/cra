@@ -3309,7 +3309,9 @@ extension SidebarStore {
 
     /// Dia's Separate Tabs in a group's menu: what the group holds stays where it is, loose in the group's place and in
     /// its order, and the group goes, as Arc's Remove header does to a Tidy Tabs group. One save for the whole group.
-    func separateTabs(_ id: UUID) {
+    /// `before` for a group an extension made and takes apart (EngineTabGroups): what it was made in, as it was then. A
+    /// ⌘-click group is one again, and goes at its next tab that closes (LinkGroupFolder.released).
+    func separateTabs(_ id: UUID, madeIn before: SidebarItem? = nil) {
         guard let g = items[id], g.isFolder, !g.isLiveFolder else { return }
         if g.isTabGroup {
             removeGroupHeader(id)
@@ -3320,6 +3322,10 @@ extension SidebarStore {
         items[p] = parent
         for c in g.children { items[c]?.parentID = p }
         items[id] = nil
+        if let before, let group = items[before.id],
+           let again = LinkGroupFolder.released(group, before: before, ended: g, item: { self.items[$0] }) {
+            items[before.id] = again
+        }
         // Its open or closed state and the tab it kept in sight closed go with it: that tab is in sight loose.
         var after = prefs
         after.changeFoldersEverywhere { $0.forget(id) }
