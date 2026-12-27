@@ -1325,6 +1325,10 @@ final class SidebarTopBarView: NSView {
             ? SidebarHeaderLayout.toggleX(width: Double(bounds.width), afterLights: afterLights, developer: devNav)
             : afterLights
         let size = toggle.size.width
+        if navRow {
+            toggle.glyphDrop = 0
+            return NSRect(x: x, y: CraMetrics.titleRowCenter - size / 2, width: size, height: size)
+        }
         // Arc's box stands 1 pt above the lights, its glyph on them (#1730, from giladgd's captures in #942); the
         // toggle's glyph drops half a point less, its ink then centred on them (#2206).
         let box = SidebarHeaderLayout.titleRowBox(centre: Double(CraMetrics.titleRowCenter), height: Double(size))
