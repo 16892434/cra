@@ -779,6 +779,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
             self?.browsersBehind.putBack(clickedIfKey: true)
             self?.browsersBehind = .none
+            self?.app.putWindowsBackInStrip()
         }
     }
 

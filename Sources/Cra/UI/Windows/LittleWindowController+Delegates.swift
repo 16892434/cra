@@ -256,7 +256,9 @@ extension LittleWindowController {
         guard let window, !isPeek, window.isVisible, window.styleMask.contains(.nonactivatingPanel),
               !window.styleMask.contains(.fullScreen) else { return }
         let space = WindowSpaces.space(of: window)
-        guard !LittleWindowActivation.staysNonActivating(on: space) else { return }
+        let inStrip = app.hasWindowInStageManagersStrip
+        guard !LittleWindowActivation.staysNonActivating(on: space, browserWindowInStrip: inStrip,
+                                                         missionControl: inStrip && MainWindowController.missionControlShowing()) else { return }
         (window as? LittleWindow)?.becomeActivating()
         CraLog.note("little window: an ordinary panel on its \(space)")
     }

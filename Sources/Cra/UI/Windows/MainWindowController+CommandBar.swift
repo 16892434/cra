@@ -39,7 +39,7 @@ extension MainWindowController {
         // Settings ▸ Tabs ▸ "New tab opens": Home Page makes a New Tab that shows the home page, and the bar opens on its
         // box once it is on screen.
         let newTab = HomePage.newTab(opens: store.settings.newTabOpens, homeShown: homeShown,
-                                     forGroup: group != nil, standalone: isStandalone)
+                                     forGroup: group != nil, standalone: isStandalone, locked: store.isLocked(space: focusedSpaceID))
         // Web Page (#2008): a tab loading the page, an extension's new tab page in Chrome's place, and no bar.
         if mode == .newTab, !fromSidebarAddress, newTab == .pageTab {
             if commandBar.isOpen { commandBar.close() }
@@ -514,11 +514,16 @@ extension MainWindowController {
     }
 
     /// Shift-Return on a search in the bar (Instant Links, #407): the row, the plan and the results go to
-    /// the space this window shows.
+    /// the space this window shows. A locked one is unlocked before anything is searched (#2850).
     func runInstantLinks(_ phrase: String, engine: ChromiumSearchEngine) {
-        InstantLinksService.shared.run(phrase: phrase, space: focusedSpaceID, engine: engine, store: store,
+        let space = focusedSpaceID, asNewTab = sidebarUI.newTabPlaceholderActive
+        app.unlockSpace(space) { [weak self] in self?.runInstantLinks(phrase, engine: engine, in: space, asNewTab: asNewTab) }
+    }
+
+    private func runInstantLinks(_ phrase: String, engine: ChromiumSearchEngine, in space: UUID, asNewTab: Bool) {
+        InstantLinksService.shared.run(phrase: phrase, space: space, engine: engine, store: store,
                                        host: .init(windowID: windowID, load: { [weak self] id in self?.browsers.ensureRuntime(for: id) }),
-                                       asNewTab: sidebarUI.newTabPlaceholderActive)
+                                       asNewTab: asNewTab)
         // Its row is at the top of Today at once, under the Library. The bar, still open, gives the page the keys as it closes.
         closeLibrary(focusingPage: false)
     }

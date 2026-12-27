@@ -189,6 +189,60 @@ extension AppDelegate {
             TestGesture.click(at: w.convertPoint(fromScreen: NSPoint(x: frame.midX, y: frame.midY)), in: w)
             return true
         }
+        // The real buttons under the pointer, not a call to movePinned: all three pin surfaces route the same drag.
+        if dict["dragPin"] != nil || dict["pinOrder"] != nil || dict["pinKey"] != nil || dict["pinAX"] != nil, let w = main.window, let root = w.contentView {
+            root.layoutSubtreeIfNeeded()
+            func pins(in view: NSView) -> [ToolbarGlyphButton] {
+                guard !view.isHiddenOrHasHiddenAncestor, !view.shownRect.isEmpty else { return [] }
+                if let b = view as? ToolbarGlyphButton, b.pinIdentity?() != nil { return [b] }
+                return view.subviews.flatMap { pins(in: $0) }
+            }
+            let buttons = pins(in: root)
+            func point(_ b: ToolbarGlyphButton) -> NSPoint {
+                b.convert(NSPoint(x: b.bounds.midX, y: b.bounds.midY), to: nil)
+            }
+            if let pair = dict["dragPin"]?.split(separator: ",").map(String.init), (2...3).contains(pair.count),
+               let source = buttons.first(where: { $0.pinIdentity?()?.id == pair[0] }) {
+                let from = point(source)
+                let target = buttons.first { $0.superview === source.superview && $0.pinIdentity?()?.id == pair[1] }
+                if pair[1] == "cancel" || target != nil {
+                    var to = target.map(point) ?? NSPoint(x: root.bounds.midX, y: root.bounds.midY)
+                    if pair.count == 3, pair[2] == "gap", let target, let parent = target.superview,
+                       let neighbor = buttons.filter({ $0.superview === parent && $0 !== target
+                           && abs($0.frame.midY - target.frame.midY) < 1 && $0.frame.midX < target.frame.midX })
+                           .max(by: { $0.frame.midX < $1.frame.midX }) {
+                        let gap = target.frame.minX - neighbor.frame.maxX
+                        if gap > 0 {
+                            to = parent.convert(NSPoint(x: target.frame.minX - gap / 4, y: target.frame.midY), to: nil)
+                        } else { CraLog.note("pin drag: missing gap") }
+                    } else if pair.count == 3 { CraLog.note("pin drag: missing gap") }
+                    TestGesture.drag(from: from, by: NSPoint(x: to.x - from.x, y: to.y - from.y), steps: 12, in: w)
+                } else { CraLog.note("pin drag: missing target") }
+            } else if let pair = dict["pinKey"]?.split(separator: ",").map(String.init), pair.count == 2,
+                      let source = buttons.first(where: { $0.pinIdentity?()?.id == pair[0] }),
+                      let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.option],
+                                                  timestamp: ProcessInfo.processInfo.systemUptime,
+                                                  windowNumber: w.windowNumber, context: nil,
+                                                  characters: pair[1] == "left" ? "\u{F702}" : "\u{F703}",
+                                                  charactersIgnoringModifiers: pair[1] == "left" ? "\u{F702}" : "\u{F703}",
+                                                  isARepeat: false, keyCode: pair[1] == "left" ? 123 : 124) {
+                source.keyDown(with: event)
+            } else if let pair = dict["pinAX"]?.split(separator: ",").map(String.init), pair.count == 2,
+                      let source = buttons.first(where: { $0.pinIdentity?()?.id == pair[0] }) {
+                let name = L10n.tr(pair[1] == "left" ? "Move Left" : "Move Right")
+                let action = source.accessibilityCustomActions()?.first { $0.name == name }
+                let moved = action?.handler?() ?? false
+                CraLog.note("pin AX \(pair[1]): \(moved ? "moved" : "unavailable") label=\(source.accessibilityLabel() ?? "")")
+            } else if let label = dict["pinOrder"] {
+                let shown = buttons.sorted {
+                    let a = point($0), b = point($1)
+                    return abs(a.y - b.y) < 1 ? a.x < b.x : a.y > b.y
+                }.compactMap { $0.pinIdentity?()?.id }
+                let saved = ExtensionStore.shared.pinnedIDs(inProfile: main.profileDirectoryName)
+                CraLog.note("pin order \(label): shown=\(shown.joined(separator: ",")) saved=\(saved.joined(separator: ","))")
+            } else { CraLog.note("pin drag: missing source") }
+            return true
+        }
         if let id = dict["extensionAction"] { main.runExtensionAction(id); return true }
         // extensionsMenuPick=<id>: the extension's row in the menu bar's Extensions menu, picked (#2434).
         if let id = dict["extensionsMenuPick"] {
@@ -360,6 +414,10 @@ extension AppDelegate {
         // hidden or not: "floating panels <label>: live=<n> visible=<n>" (#1927: a closed window's stayed alive).
         if let label = dict["floatingPanels"] {
             let panels = NSApp.windows.filter { $0 is FloatingSidebarPanelBase }
+            // AppKit keeps the last event's window until the next event, and a copy in the background gets none: one that
+            // means nothing, for the next readout.
+            if let event = NSEvent.otherEvent(with: .applicationDefined, location: .zero, modifierFlags: [], timestamp: 0,
+                                              windowNumber: 0, context: nil, subtype: 0, data1: 0, data2: 0) { NSApp.postEvent(event, atStart: false) }
             NSLog("Cra floating panels %@: live=%ld visible=%ld", label, panels.count, panels.filter(\.isVisible).count)
             return true
         }

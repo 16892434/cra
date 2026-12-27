@@ -16,6 +16,11 @@ built release app with a test profile. Note anything that fails in the release's
   space, Lock Space…, then Unlock: macOS asks for Touch ID. Cancel leaves it locked. Three wrong fingers, a Mac without
   Touch ID and a closed lid each offer the Mac's password, and it opens the space. Quit Cra and open it again: the space
   is locked, and Remove Space Lock… asks and takes the lock off.
+- **Discussion #929, on an iPhone:** `SpaceLockTests` answers iOS's prompt itself, so the real one needs a person. With a
+  space locked on the Mac, tap Unlock in the phone's Spaces: iOS asks for Face ID. A face it doesn't know, Face ID turned
+  off for Cra in Settings and a phone without Face ID each offer the passcode, and it opens the space. Cancel leaves it
+  locked. Lock another space on the Mac with Cra open on the phone: its Unlock comes up by itself, over iCloud Drive and
+  over CloudKit.
 
 ### Themes and window chrome
 
@@ -146,11 +151,12 @@ built release app with a test profile. Note anything that fails in the release's
 - **#2810 (macOS 27.3 and later):** two Cra windows with a see-through theme, each on its own desktop. Open Mission Control
   with a slow three-finger swipe: no full-size shadow stays behind the shrinking window. Pick the other desktop: the first
   window's shadow isn't there, and it is under its window again back on the first one.
-  `window-shadow-mission-control-macos27` plays 27.3 on the macOS it runs on.
-- **#1238 (macOS 27 only):** with a window in macOS full screen, ⇧⌘N, then close the new window with the close
-  button in the title bar macOS slides down (and once with ⇧⌘W): it leaves full screen, closes, and Mission Control
-  shows no black "Fullscreen" Space left behind. macOS 26's own close takes the Space, so FullScreenWindowCloseTests
-  and `close-fullscreen-window-space` (the macOS 27 way forced) stand in; ask the reporter.
+  `window-shadow-mission-control-macos27` and `window-shadow-slow-swipe-macos27` play 27.3 and 27.4 on the macOS they run on.
+  Then put a Twitch video in full screen (Safari's engine): no thin outline of the window's shadow lies over the video.
+- **#1238, #2813 (macOS 27 only):** with a window in macOS full screen and the sidebar floating, ⇧⌘N, then close the new
+  window with the close button in the title bar macOS slides down (and once with ⇧⌘W): it closes at once, the first window
+  is back in full screen, and Mission Control shows no black "Fullscreen" Space left behind.
+  `close-fullscreen-window-space` and `floating-sidebar-panels-close-with-window` check it on the macOS they run on.
 
 ### Boosts
 
@@ -371,6 +377,9 @@ built release app with a test profile. Note anything that fails in the release's
   stays, and the sound goes on. Click the strip, then tuck it away again and drag the strip in: both times it is back where
   it was. Then the left edge, with the Dock on that side too. Then two fingers on the trackpad instead of the mouse, let go
   slowly and with a flick: past the edge the window tucks away, and a flick from mid-screen still goes to a corner.
+  With Rectangle running (it snaps windows dragged to an edge), push the pointer all the way to the edge: the window comes
+  back at its own size, and with the setting off it lands in the corner at its own size. `pip-tuck-window-manager` and
+  `pip-drop-window-manager` send its request without the pointer.
 - **#2400:** with Cra in full screen, a video in Picture in Picture on a desktop and another app in front, pinch and swipe
   over the window before any click: a pinch does nothing, and the app keeps the keyboard (type while you swipe). Click the
   window once, then pinch, slowly and fast: it resizes each time and the desktop stays. A second later Space and the arrow
@@ -378,6 +387,9 @@ built release app with a test profile. Note anything that fails in the release's
   Click the window, pinch and at once swipe to Cra's Space: you stay there. Close the video's tab while it is in Picture
   in Picture: no `CraPinchHelper` is left in Activity Monitor. (`PictureInPicturePinchHelperTests` checks which touches
   count and whose turn it is; only a trackpad sends the pinch.)
+- **#2888:** Stage Manager on, a video in Picture in Picture and another app on the stage: click the video, then pinch it. It
+  resizes, that app stays on the stage and Cra's window stays in the strip, also a second after the pinch. (The click is
+  `pip-press-stage-manager`; only a trackpad sends the pinch.)
 - **#741:** with a video in Picture in Picture and another app in front, pinch over the window: nothing happens, as in
   Arc (macOS gives a pinch only to the app in front). Click the window once: Cra comes forward (its menu bar), no
   browser window shows even for a moment, and a pinch now resizes it, again and again. The other app's windows stay
@@ -742,6 +754,9 @@ built release app with a test profile. Note anything that fails in the release's
   brought back with a click in the Dock, five times. The shadow grows out of the Dock with the window and never stands
   there first, and nothing flickers a second later: the light line at the window's edge stays as bright as it was
   (`window-rim-macos27`). macOS 26 never showed it; `window-shadow-dock` pins the rest.
+- **#2887, the shadow and Stage Manager (macOS 26 and 27.3 or later):** Stage Manager on, a Cra window with a see-through
+  theme in the strip, Reduce motion off. Click it, five times: the window flies out with its shadow, and no empty frame
+  stands where it will land. `window-shadow-stage-manager` pins which shadow it has.
 - **#308:** in full screen, drag the toolbar, the sidebar's top strip and the page's margin by
   hand. The window stays put. With the sidebar hidden, the pointer at the top of the screen
   reveals the title bar with the traffic lights in it. The `fullscreen-window-chrome` scenario

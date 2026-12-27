@@ -10,7 +10,7 @@ extension BrowserViewController {
         if readerView != nil { return closeReader() }
         guard let page = shownPage else { return }
         Article.extract(from: page.webView) { [weak self] article in
-            guard let self, page === self.shownPage, let article, !article.text.isEmpty else { return }
+            guard let self, page === self.shownPage, !self.shownPageIsLocked, let article, !article.text.isEmpty else { return }
             let reader = ReaderView(article: article)
             reader.onLink = { [weak self] url in
                 self?.closeReader()
@@ -38,7 +38,7 @@ extension BrowserViewController {
 
     /// What a pinch in would do on the page on screen: the site's Pinch to Summarize decides. Nil with something over the page.
     var offeredPagePinch: MobilePagePinch.Action? {
-        guard let page = shownPage, summaryHost == nil, readerView == nil, menuHost == nil, !isSearching, switcher == nil else { return nil }
+        guard let page = shownPage, !shownPageIsLocked, summaryHost == nil, readerView == nil, menuHost == nil, !isSearching, switcher == nil else { return nil }
         return MobilePagePinch.action(pinchToSummarize: settings.value.options(for: page.webView.url?.host).pinchToSummarize,
                                       ai: BrowseForMe.state)
     }
@@ -47,8 +47,8 @@ extension BrowserViewController {
         guard let page = shownPage, summaryHost == nil else { return }
         let id = page.tabID
         let tab = store.tabs.first { $0.id == id }
-        page.takeSnapshot(height: pageViewHeight) { [weak self] image in
-            guard let self else { return }
+        page.takeSnapshot(height: pageViewHeight, within: MobileSnapshot.longestWait) { [weak self] image in
+            guard let self, !self.shownPageIsLocked else { return }
             if let image { self.store.setSnapshot(image, for: id) }
             let model = SummaryModel(title: tab?.displayTitle ?? "", favicon: tab.flatMap { self.favicons.icon(for: $0.url) },
                                      snapshot: image ?? self.store.snapshot(id))
@@ -164,7 +164,7 @@ extension BrowserViewController {
     /// for a search) and lays the switch out again.
     func updateBrowseToggle() {
         let engine = settings.value.search
-        if let page = shownPage, let tab = store.tabs.first(where: { $0.id == page.tabID }) {
+        if let page = shownPage, !shownPageIsLocked, let tab = store.tabs.first(where: { $0.id == page.tabID }) {
             browseToggleState = MobileBrowseToggle.state(tabAddress: tab.url, pageURL: page.webView.url?.absoluteString, engine: engine)
         } else {
             browseToggleState = nil
@@ -346,10 +346,10 @@ extension BrowserViewController {
     private func liftPageIntoRow() {
         guard let page = shownPage else { return }
         let id = page.tabID
-        page.takeSnapshot(height: pageViewHeight) { [weak self] image in
+        page.takeSnapshot(height: pageViewHeight, within: MobileSnapshot.longestWait) { [weak self] image in
             guard let self, self.pagePinchAction == .tabRow, self.switcher == nil, !self.isSearching,
                   self.shownPage?.tabID == id else { return }
-            if let image { self.store.setSnapshot(image, for: id) }
+            self.keepRowPicture(image, for: id)
             _ = self.prepareSwitcher()
         }
     }

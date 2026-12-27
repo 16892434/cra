@@ -38,19 +38,24 @@ extension MainWindowController {
         }
     }
 
+    /// For the drawn shadow: a page of this window in WebKit's own full screen, whichever tab is shown now (#2810).
+    private var pageFullScreen: DrawnShadowPlacement.PageFullScreen {
+        browsers.runtimes.values.lazy.compactMap { ($0.browser as? WebKitBrowser)?.fullscreen.forShadow }.first { $0 != .none } ?? .none
+    }
+
     /// Advanced ▸ Power saving mode: a see-through window without the system shadow, always, on battery (#1068) or on a
     /// battery at 20% or lower (#1483).
     /// See-through is the window's own opacity, which also follows the window going inactive (ShellView.onOpacityChange).
     /// A see-through window's shadow is drawn once under it (DrawnWindowShadow) instead of by macOS, which redraws it on
-    /// every change on screen; during a live resize, in full screen and on the way to and from the Dock (#2673) it is the
-    /// system's, which follows every frame.
+    /// every change on screen; during a live resize, in full screen, on the way to and from the Dock (#2673) and out of
+    /// Stage Manager's strip (#2887) it is the system's, which follows every frame.
     func refreshShadow() {
         guard let w = window else { return }
         let saving = store.settings.powerSaving.isActive(onBattery: PowerSource.shared.onBattery,
                                                          batteryLevel: PowerSource.shared.batteryLevel)
         let kind = WindowShadow.kind(seeThrough: !w.isOpaque, powerSaving: saving,
                                      fullScreen: w.styleMask.contains(.fullScreen) || fullScreenTransitioning, liveResize: w.inLiveResize,
-                                     inDock: dockTrip.inDock(at: CACurrentMediaTime()),
+                                     inDock: dockTrip.inDock(at: CACurrentMediaTime()) || stageTrip.comingOut(at: CACurrentMediaTime()),
                                      macOSMajor: DrawnWindowShadow.macOS.major, macOSMinor: DrawnWindowShadow.macOS.minor)
         // A closed window's children are gone (teardown); a late call doesn't hang a shadow on it again.
         if isTornDown { drawnShadow?.hide(); return }
@@ -59,6 +64,9 @@ extension MainWindowController {
         if kind == .drawn {
             let drawn = drawnShadow ?? DrawnWindowShadow(owner: w)
             drawnShadow = drawn
+            drawn.pageFullScreen = { [weak self] in self?.pageFullScreen ?? .none }
+            drawn.inStrip = { [weak self] in self?.stageTrip.isInStrip == true }
+            drawn.onUnseen = { [weak self] in self?.lookAtStage() }
             drawn.show(active: shell.windowActive)
         } else {
             drawnShadow?.hide()
@@ -642,8 +650,10 @@ extension MainWindowController {
         }
         // Every row, submenus' rows too at any depth (a live folder's Pull Requests ▸ Single Sign-On ▸ Required, #1279).
         func flat(_ m: NSMenu) -> [NSMenuItem] { m.items.flatMap { [$0] + ($0.submenu.map(flat) ?? []) } }
-        for item in flat(menu) where item.title == L10n.lookup("Single Sign-On") {
-            if let requests = item.menu { CraLog.note("\(kind) \(label) requests: \(Self.menuReadout(requests))") }
+        // Its Item Limit and Time Range too (RSS and Documents, #1918).
+        let requestRows = [L10n.lookup("Single Sign-On"), L10n.lookup("Item Limit"), L10n.lookup("Time Range")]
+        for item in flat(menu) where requestRows.contains(item.title) && item.submenu != nil {
+            if let requests = item.menu, requests.items.first(where: { requestRows.contains($0.title) }) === item { CraLog.note("\(kind) \(label) requests: \(Self.menuReadout(requests))") }
             CraLog.note("\(kind) \(label) \(item.title): " + item.submenu!.items.map { $0.isSeparatorItem ? "──" : $0.title + ($0.state == .on ? " ✓" : "") }
                 .joined(separator: "|"))
         }

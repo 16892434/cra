@@ -594,7 +594,7 @@ extension AppDelegate {
         if let name = dict["clearProfileData"] {
             let profile = store.profiles.first { $0.name == name }
             guard profile != nil || name == "Default" else { CraLog.note("clear profile data: no \(name)"); return true }
-            openProfilePage(BrowsingDataClear.pageURL, profileID: profile?.id).showWindow(nil)
+            openProfilePage(BrowsingDataClear.pageURL, profileID: profile?.id)
             CraLog.note("clear profile data: \(name)")
             return true
         }
@@ -921,6 +921,16 @@ extension AppDelegate {
             other.activate(from: .current, options: [])
             return true
         }
+        // stage=<label>: where Stage Manager has the browser window and the newest Little Window, in its strip or not, and
+        // whether that Little Window or a Picture in Picture window has the keyboard, its command bar is open and a video is out.
+        if let label = dict["stage"] {
+            let strip = StackedWindow.inStageManagersStrip(StackedWindow.onScreen())
+            func place(_ w: NSWindow?) -> String { w.map { !$0.isVisible ? "out" : strip.contains($0.windowNumber) ? "strip" : "stage" } ?? "-" }
+            CraLog.note("stage \(label): main=\(place(main.window)) little=\(place(littleWindows.last?.window)) "
+                + "littleKey=\(littleWindows.last?.window.map { w in NSApp.keyWindow === w || NSApp.keyWindow?.parent === w } == true ? 1 : 0) "
+                + "littleBar=\(littleWindows.last?.commandBar.isOpen == true ? 1 : 0) pipKey=\(PictureInPictureChrome.shared.hasKeys ? 1 : 0) pipUp=\(PictureInPictureChrome.shared.windowUp ? 1 : 0)")
+            return true
+        }
         // keyMismatch=1: Cra goes behind and forward again at once, which leaves AppKit's key window saying it isn't key;
         // keyMismatch=<label> logs both answers (KeyWindowMismatch, #2585).
         if let label = dict["keyMismatch"] {
@@ -1164,6 +1174,12 @@ extension AppDelegate {
             }
             if dict["hover"] == "icon" { card.hoverIcon() }
             CraLog.note("spaces card \(label): \(card.look())")
+            return true
+        }
+        // spacesCardInk=<label>: "spaces card ink <label>: <space> name=light|dark tab=light|dark|none, …", Library ▸ Spaces'
+        // cards: the space's name and its first tab's as drawn.
+        if let label = dict["spacesCardInk"] {
+            CraLog.note("spaces card ink \(label): \(SpacesManagerView.debugInks(in: main.window) ?? "no cards")")
             return true
         }
         // spaceHeaderLook=<label>: "space header look <label>: name=<x> box= chevron= fill= more= field=", the shown

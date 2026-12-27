@@ -110,6 +110,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     var leavesFullScreenOnceIn = false
     /// From the window starting for the Dock until it has landed again: its shadow is the system's (refreshShadow, #2673).
     var dockTrip = WindowDockTrip()
+    /// In Stage Manager's strip, and on the way out of it (lookAtStage, #2887).
+    var stageTrip = WindowStageTrip()
+    /// cra://debug?stageStrip: whether the window is in the strip, or in use on the stage, as a test has it; nil asks the
+    /// window server.
+    var debugInStrip: Bool?
     /// Cra is putting the window back into full screen (enterSavedFullScreen: a launch, a return from the menu bar, a
     /// new window from a full-screen one, #426): the user didn't just ask, so no toast (#1398).
     var restoringFullScreen = false
@@ -594,6 +599,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             guard let self else { return }
             self.sidebarUI.windowActive = self.shell.windowActive
             self.floatingSidebar?.refreshBackdrop()
+            self.stageMayHaveChanged()
             // The system's shadow is smaller round a window not in use; so is the drawn one.
             self.refreshShadow()
         }
@@ -601,6 +607,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         // However the window is ordered (in front, out, put away, AppleScript's visible), its drawn shadow goes with it,
         // as it is no longer attached to it (#1693).
         (window as? CraWindow)?.onOrdered = { [weak self] in self?.drawnShadow?.place() }
+        // A page's own full screen takes the shadow off its Space and back (#2810).
+        observers.observe(WebKitBrowser.fullscreenChanged) { [weak self] _ in
+            MainActor.assumeIsolated { self?.drawnShadow?.place() }
+        }
         observers.observe(DownloadHistory.hidRow) { [weak self] note in
             guard let row = note.object as? DownloadHistory.Listed else { return }
             MainActor.assumeIsolated { self?.takeBinIfHidden(row) }
@@ -1553,6 +1563,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
 
     func browserManagerDidUpdate(_ tabID: UUID) {
         EngineTabGroups.shared.pageUpdated(tabID)
+        ExtensionTabs.shared.pageUpdated(tabID)
         LinkSummaryPreviewController.shared.validate(windowID: windowID)
         syncSidebarUI()
         let colors = browsers.runtimes.compactMapValues { $0.backgroundColor.isEmpty ? nil : $0.backgroundColor }
@@ -2263,7 +2274,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         let view = SpaceEditorView(profiles: store.profiles, defaultProfileName: store.profileName(nil), initialProfile: initialProfile, searchEngines: engines,
                                    defaultEngineName: defaultEngine.name, onSave: { [weak panel] title, icon, theme, profile, newName, searchEngine in
             let id = store.createSpace(title: title, emoji: icon.emoji, symbol: icon.symbol, iconImage: icon.image,
-                                       tintsIconImage: icon.image.map(SpaceIconImage.tintsByDefault) ?? false, theme: theme).id
+                                       tintsIconImage: icon.image.map(SpaceIconImage.isOneColour) ?? false, theme: theme).id
             switch profile {
             case .existing(let p): store.setProfile(p, forSpace: id)
             case .new: store.setProfile(store.createProfile(name: newName).id, forSpace: id)
