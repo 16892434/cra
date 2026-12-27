@@ -872,6 +872,12 @@ extension AppDelegate {
         if let corner = dict["pipPinchCorner"].flatMap(PictureInPictureThrow.Corner.init(rawValue:)) {
             PictureInPictureChrome.shared.debugPinchCorner(corner); return true
         }
+        // pipResize=<label>&edge=<edge>&by=<dx>,<dy>;…: an edge or corner dragged (PictureInPictureCursorReadouts.resize).
+        if let label = dict["pipResize"] {
+            let steps = (dict["by"] ?? "").split(separator: ";").map { $0.split(separator: ",").compactMap { Double($0) } }.filter { $0.count == 2 }
+            PictureInPictureCursorReadouts.resize(label, edge: dict["edge"] ?? "", by: steps.map { CGPoint(x: $0[0], y: $0[1]) })
+            return true
+        }
         if let steps = dict["pipPinch"] { PictureInPictureChrome.shared.debugPinch(steps.split(separator: ",").compactMap { Double($0) }.map { CGFloat($0) }); return true }
         // peekBounce=<label>: the next Peek logs how far past its place its card goes as it opens, and where it rests (#2363).
         if let label = dict["peekBounce"] { PeekTransition.bounceLabel = label }

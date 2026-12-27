@@ -42,6 +42,7 @@ enum PictureInPictureOverlayTests {
         draggedPastTheEdgeItTucksAwayAndAPressBringsItBack()
         withTheSettingOffItGoesToACorner()
         aWindowBoundForACornerKeepsItsSize()
+        aDraggedCornerTakesTheVideoAndItsOverlayTogether()
         aWindowManagerIsAnsweredForTheVideosWindow()
         twoFingersPastTheEdgeTuckItAway()
         theCursorGoesByWhereThePointerIs()
@@ -670,6 +671,38 @@ enum PictureInPictureOverlayTests {
         chrome.debugDrop("right")
         expect(view.flightTarget != nil && chrome.keepsItsFrame(window), "on its way to the corner it can't")
         expect(!chrome.keepsItsFrame(other), "another window always can")
+    }
+
+    /// Each step of a corner's drag puts the overlay and its controls on the video's new frame at once, not a turn later, and
+    /// the size is remembered once, as the corner is let go.
+    // promise: #2894
+    @MainActor
+    private static func aDraggedCornerTakesTheVideoAndItsOverlayTogether() {
+        let (target, overlay) = pip()
+        defer { close(target, overlay); forget() }
+        guard let view = overlay.contentView as? PictureInPictureOverlayView, let top = NSScreen.screens.first?.frame.maxY else {
+            return expect(false, "corner fixture")
+        }
+        let start = target.frame, corner = NSPoint(x: start.minX + 2, y: start.minY + 2)
+        func event(_ type: CGEventType, _ p: NSPoint) -> NSEvent? {
+            CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: CGPoint(x: p.x, y: top - p.y), mouseButton: .left)
+                .flatMap(NSEvent.init(cgEvent:))
+        }
+        guard let down = event(.leftMouseDown, corner), let up = event(.leftMouseUp, NSPoint(x: corner.x + 90, y: corner.y - 2)) else {
+            return expect(false, "AppKit makes a press")
+        }
+        forget()
+        view.mouseDown(with: down)
+        for dx in stride(from: 10.0, through: 90, by: 10) {
+            view.dragged(to: NSPoint(x: corner.x + dx, y: corner.y - 2))
+            expect(target.frame.width < start.width - dx / 2, "dragged inward by \(dx) it is smaller, not \(target.frame.width)")
+            expect(target.frame.maxX == start.maxX && target.frame.maxY == start.maxY, "its other corner stays")
+            expect(overlay.frame == target.frame, "the overlay is on the video at once: \(overlay.frame) over \(target.frame)")
+            expect(overlay.controls.frame.size == target.frame.size, "and so are its controls")
+        }
+        expect(remembered() == nil, "nothing is saved while it is dragged")
+        view.mouseUp(with: up)
+        expect(remembered() == target.frame, "let go, the next video opens at this size")
     }
 
     /// A window manager's snap (Rectangle's, as the button is let go at the edge) leaves the window alone until it has

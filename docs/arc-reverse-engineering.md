@@ -955,6 +955,8 @@ already reached the overlay (acceptsFirstMouse lets it through; since #206 it no
 without the cursor it only looked dead. Drags are measured from each
 event's own screen location; `cra.log` gets `pip: move`, `pip: resize <edge> from W×H`, `pip: resized
 <edge> W×H → W×H` (with "asked" when Chromium kept another size) and `pip: overlay has no parent window`.
+A corner follows whichever way the pointer went further; a sideways drag inward that drifts outward still makes the window
+smaller (#2894, 27 Dec; Arc's own rule wasn't measured), and the controls move in the same frame as the video.
 Swiping (4 Nov, reported on X): Arc's PiP follows two fingers on the trackpad and is thrown into a screen corner;
 its placement enum is `screen(corner) | offscreen | absolute(rect)` with corners topLeft/topRight/bottomLeft/
 bottomRight next to spring presets firm/firmSlow/springy… (strings, Arc 1.171; their values are under "Arc's spring
