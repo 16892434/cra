@@ -1202,13 +1202,17 @@ enum PictureInPictureOverlayTests {
     @MainActor
     private static func liftingAfterHoldingStillDoesNotBounce() {
         let (target, overlay) = pip()
+        let view = useManualPinchFrames(on: overlay)
         send(magnify(.began), to: overlay)
         send(magnify(.changed, 0.21), to: overlay)
-        RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+        // By hand, not 0.4 s of the clock: on a busy Mac the window could still be growing at the lift.
+        advancePinch(view, for: 0.4, step: 1.0 / 60) {}
         let rest = target.frame
         send(magnify(.ended), to: overlay)
-        spin(until: 0.22) { target.frame != rest }
-        expect(target.frame == rest && remembered() == rest, "lifting still fingers must not invent a bounce")
+        advancePinch(view, for: 0.22, step: 1.0 / 60) {
+            expect(target.frame == rest, "lifting still fingers must not invent a bounce")
+        }
+        expect(remembered() == rest, "the size the fingers left is saved")
         close(target, overlay)
     }
 
