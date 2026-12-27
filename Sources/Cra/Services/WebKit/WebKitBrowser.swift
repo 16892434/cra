@@ -546,7 +546,7 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
         let s = url.absoluteString
         let mods = action.modifierFlags
         // ⌘-click and middle-click: a new tab, in the background unless ⇧ is down too (Chrome).
-        if mods.contains(.command) || action.buttonNumber == 2 {
+        if mods.contains(.command) || WebKitMouseButton.isMiddle(action.buttonNumber) {
             openLinkTab(s, inBackground: !mods.contains(.shift))
             return decisionHandler(.cancel, preferences)
         }
@@ -643,7 +643,7 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
     /// ⌥⌘-click with Settings ▸ Links' "⌥⌘-click opens a Little Window" on: a Little Window, as in a Chromium tab
     /// (#373). WebKit hands over the click's own keys, so it is just now.
     private func opensLittleWindow(_ action: WKNavigationAction) -> Bool {
-        guard action.navigationType == .linkActivated, action.buttonNumber != 2, let url = action.request.url?.absoluteString
+        guard action.navigationType == .linkActivated, !WebKitMouseButton.isMiddle(action.buttonNumber), let url = action.request.url?.absoluteString
         else { return false }
         return delegate?.browser?(self, opensLittleWindowForURL: url, clickModifiers: UInt(action.modifierFlags.rawValue), clickAge: 0) == true
     }
@@ -651,7 +651,7 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
     /// Option-click on a link (Arc) or ⌘⌥-click (Chromium): a pane beside this page, as in a
     /// Chromium tab (#298). Not where the delegate has no split (a Little Window).
     private func opensSplit(_ action: WKNavigationAction) -> Bool {
-        guard action.navigationType == .linkActivated, action.buttonNumber != 2, let url = action.request.url?.absoluteString,
+        guard action.navigationType == .linkActivated, !WebKitMouseButton.isMiddle(action.buttonNumber), let url = action.request.url?.absoluteString,
               LinkSplitClick.opensSplit(url, modifiers: action.modifierFlags.rawValue),
               delegate?.responds(to: #selector(CraBrowserDelegate.browser(_:requestsSplitPaneWithURL:))) == true else { return false }
         delegate?.browser?(self, requestsSplitPaneWithURL: url)
@@ -670,7 +670,7 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
         if action.navigationType == .linkActivated {
             if opensLittleWindow(action) || opensSplit(action) { return nil }
             let mods = action.modifierFlags
-            if mods.contains(.command) || action.buttonNumber == 2 {
+            if mods.contains(.command) || WebKitMouseButton.isMiddle(action.buttonNumber) {
                 openLinkTab(url, inBackground: !mods.contains(.shift))
             } else if delegate?.browser?(self, opensPeekForURL: url, shiftClick: mods.contains(.shift), newTab: true) != true {
                 openLinkTab(url, inBackground: false)

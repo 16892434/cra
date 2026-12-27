@@ -921,6 +921,8 @@ the Extensions ▸ Picture in Picture menu item and the page's own `requestPictu
   use, at the same size (before, Arc's default size in the top-right corner).
 - [O] Appears in a single frame (120 Hz recording: luminance over the window area jumps from
   20.7 to 138.5 between two consecutive frames; no scale or fade).
+  Chromium 159 fades its window in over 0.5 s (`PictureInPictureWidgetFadeAnimator`), in steps on the main thread;
+  Cra ends that as it takes the window over (#2889, `PictureInPictureWindow.opacity`, scenario pip-no-fade).
 - [O] Nothing is drawn on hover, click or Space-pause: captures at 0, 0.3, 0.8, 2 s after
   entering with slow and fast pointer sweeps, after clicking the window (it becomes key; a 10×10
   helper window appears at 0,1107) and after pausing with Space are pixel-identical to idle apart
@@ -953,6 +955,8 @@ already reached the overlay (acceptsFirstMouse lets it through; since #206 it no
 without the cursor it only looked dead. Drags are measured from each
 event's own screen location; `cra.log` gets `pip: move`, `pip: resize <edge> from W×H`, `pip: resized
 <edge> W×H → W×H` (with "asked" when Chromium kept another size) and `pip: overlay has no parent window`.
+A corner follows whichever way the pointer went further; a sideways drag inward that drifts outward still makes the window
+smaller (#2894, 27 Dec; Arc's own rule wasn't measured), and the controls move in the same frame as the video.
 Swiping (4 Nov, reported on X): Arc's PiP follows two fingers on the trackpad and is thrown into a screen corner;
 its placement enum is `screen(corner) | offscreen | absolute(rect)` with corners topLeft/topRight/bottomLeft/
 bottomRight next to spring presets firm/firmSlow/springy… (strings, Arc 1.171; their values are under "Arc's spring

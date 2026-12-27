@@ -80,6 +80,14 @@ public struct PictureInPictureTuck: Equatable, Sendable {
         return PictureInPictureLayout.fit(CGRect(x: x, y: tucked.minY, width: size.width, height: size.height), into: d.visible)
     }
 
+    /// Whether the window keeps its size and place when a window manager sets them through accessibility: tucked away,
+    /// while the mouse moves it, or on its way to where Cra sends it. Rectangle sizes any window dragged to the screen's
+    /// edge as the button is let go, before or after Cra hears of it: tucked away it came back that large, and bound for a
+    /// corner (#332) it ended up larger and mostly off the screen.
+    public static func keepsItsFrame(tuckedAway: Bool, moving: Bool, landing: Bool) -> Bool {
+        tuckedAway || moving || landing
+    }
+
     public enum Outcome: Equatable, Sendable {
         /// Tucked away (again, or on the other side).
         case tucked(PictureInPictureTuck)

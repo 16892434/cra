@@ -53,7 +53,9 @@ public enum MobileSpaces {
     }
 
     static func tabTitle(item: SidebarItem, tab: TabData) -> String {
-        item.title ?? (tab.savedTitle.isEmpty ? (URL(string: tab.url)?.host ?? tab.url) : tab.savedTitle)
+        if let title = item.title { return title }
+        if tab.isUntitledLiveItem { return L10n.tr("Untitled") }
+        return tab.savedTitle.isEmpty ? (URL(string: tab.url)?.host ?? tab.url) : tab.savedTitle
     }
 
     /// Every tab the Spaces view can show, inside folders and splits too: each Space's pinned

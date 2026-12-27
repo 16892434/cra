@@ -13,6 +13,9 @@ final class CraWindow: NSWindow, FloatingLightsWindow, InWindowPanelHosting {
     /// keyboard nor main, nor do Settings and Little Windows (#1411): the window's overlay has the keyboard, and Cra's
     /// windows stay behind the app in use (PictureInPictureChrome.pressed).
     static var stayBehindWhileComingForward = false
+    /// Out of Stage Manager's strip for a moment while Cra comes forward for a Little Window (AppDelegate.takeOutOfStrip):
+    /// it hasn't been left, and its video doesn't go to Picture in Picture for it.
+    var isOutForLittleWindow = false
     /// The find bar drawn in this window keeps the keys from the page it searches (FindBarKeys). The page gets them first,
     /// and the bar has them back before the next event, caret and all: a new page refused them found nothing it was
     /// searched for. Under the overlays drawn in the window (InWindowPanelRoster, makeFirstResponder below).

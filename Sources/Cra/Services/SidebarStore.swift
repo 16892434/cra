@@ -261,6 +261,8 @@ final class SidebarStore {
     /// Archive's entries keep the shape they are saved in; after a relaunch ⇧⌘T brings the tabs back one at a time, as
     /// before.
     @ObservationIgnored private var closedGroups = ReopenClosedGroup.Records()
+    /// Whether an extension still holds a sidebar group (EngineTabGroups), which then goes with its last tab.
+    @ObservationIgnored var isExtensionsGroup: (UUID) -> Bool = { _ in false }
 
     /// The picks of each ⌘W on tabs picked in the sidebar, newest first (ReopenClosedPicks.Records), for one ⇧⌘T or ⌘Z to
     /// bring all of them back. In memory only, as closedGroups.
@@ -3307,7 +3309,9 @@ extension SidebarStore {
 
     /// Dia's Separate Tabs in a group's menu: what the group holds stays where it is, loose in the group's place and in
     /// its order, and the group goes, as Arc's Remove header does to a Tidy Tabs group. One save for the whole group.
-    func separateTabs(_ id: UUID) {
+    /// `before` for a group an extension made and takes apart (EngineTabGroups): what it was made in, as it was then. A
+    /// ⌘-click group is one again, and goes at its next tab that closes (LinkGroupFolder.released).
+    func separateTabs(_ id: UUID, madeIn before: SidebarItem? = nil) {
         guard let g = items[id], g.isFolder, !g.isLiveFolder else { return }
         if g.isTabGroup {
             removeGroupHeader(id)
@@ -3318,6 +3322,10 @@ extension SidebarStore {
         items[p] = parent
         for c in g.children { items[c]?.parentID = p }
         items[id] = nil
+        if let before, let group = items[before.id],
+           let again = LinkGroupFolder.released(group, before: before, ended: g, item: { self.items[$0] }) {
+            items[before.id] = again
+        }
         // Its open or closed state and the tab it kept in sight closed go with it: that tab is in sight loose.
         var after = prefs
         after.changeFoldersEverywhere { $0.forget(id) }
@@ -3512,11 +3520,15 @@ extension SidebarStore {
         }
     }
 
+    private func openTab(inside folder: UUID, window: UUID) -> UUID? {
+        prefs.openTab(in: window, space: spaceID(ofItem: folder, window: window)) { folderChain(of: $0).contains(folder) }
+    }
+
     /// Opens or closes a folder in window `window` (the window in use when nil) only, as in Arc (#1664).
     func setExpanded(_ id: UUID, _ expanded: Bool, window: UUID? = nil) {
         let w = untrackedWindow(window).id
         // Open, it shows everything; closed again, only the window's open tab stays in sight (Arc).
-        let open = selectedTabID(window: w).flatMap { folderChain(of: $0).contains(id) ? $0 : nil }
+        let open = openTab(inside: id, window: w)
         let tabGroup = items[id]?.isTabGroup == true
         changeFolders(w) {
             $0.setExpanded(id, expanded, tabGroup: tabGroup)
@@ -3528,7 +3540,7 @@ extension SidebarStore {
     func closeAgain(_ opened: SidebarSpring.Opened, window: UUID) {
         guard let item = items[opened.folder] else { return }
         var p = prefs
-        p.closeAgain(opened, in: window, tabGroup: item.isTabGroup, openTab: selectedTabID(window: window),
+        p.closeAgain(opened, in: window, tabGroup: item.isTabGroup, openTab: openTab(inside: opened.folder, window: window),
                      tabsInside: tabs(under: opened.folder).map(\.id))
         if p != prefs { prefs = p }
     }
@@ -3869,11 +3881,12 @@ extension SidebarStore {
     }
 
     /// One tab to the Archive: its row's ✕, ⌘W, its menu. A ⌘-click group it leaves at one tab goes as before, and ⇧⌘T and
-    /// ⌘Z then build it again in its place with both tabs (ReopenClosedGroup.goingWith). An empty or incognito tab leaves
-    /// nothing in the Archive for them to take, so no record.
+    /// ⌘Z then build it again in its place with both tabs (ReopenClosedGroup.goingWith); the same for an extension's group
+    /// whose last tab it was. An empty or incognito tab leaves nothing in the Archive for them to take, so no record.
     func archiveTab(_ id: UUID, reason: ArchiveReason) {
         let going = ReopenClosedGroup.goingWith(id, item: { self.items[$0] },
-                                                isOpen: { self.folders().isRecordedExpanded($0, tabGroup: false) })
+                                                isOpen: { self.folders().isRecordedExpanded($0, tabGroup: false) },
+                                                isExtensions: isExtensionsGroup)
         if archiveOne(id, reason: reason, followSidebarOrder: reason == .manual && settings.followSidebarOrderOnClose) {
             touch()
         }
