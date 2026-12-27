@@ -355,6 +355,7 @@ public struct SidebarItem: Identifiable, Codable, Equatable {
         if let tab {
             if isEmptyTab { return L10n.tr("New Tab") }
             if let errorPageTitle, !errorPageTitle.isEmpty { return errorPageTitle }
+            if tab.isUntitledLiveItem { return L10n.tr("Untitled") }
             if !tab.savedTitle.isEmpty { return tab.savedTitle }
             if let host = URL(string: tab.url)?.host { return host }
             return tab.url

@@ -309,3 +309,13 @@ public enum LiveItemPage {
         path.hasSuffix("/") ? String(path.dropLast()) : path
     }
 }
+
+extension TabData {
+    /// A live folder's row on its own item, whose title came back blank: a document nobody named. It reads "Untitled"
+    /// in Cra's language, on the Mac and the iPhone, instead of its site's host. The title is looked at first: rows ask
+    /// for their names all the time, and only a blank one needs its addresses read.
+    public var isUntitledLiveItem: Bool {
+        guard savedTitle.allSatisfy(\.isWhitespace), let liveItemURL else { return false }
+        return LiveItemPage.shows(url, item: liveItemURL)
+    }
+}

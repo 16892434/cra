@@ -107,6 +107,44 @@ extension MainWindowController {
         agentGlow?.look()
     }
 
+    /// The window came into use, or is no longer: Stage Manager may have taken it out of its strip, or be putting it there.
+    func stageMayHaveChanged() {
+        lookAtStage()
+        guard !shell.windowActive, !stageTrip.isInStrip else { return }
+        for wait in WindowStageTrip.looks {
+            DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
+                guard let self, !isTornDown, !shell.windowActive else { return }
+                lookAtStage()
+            }
+        }
+    }
+
+    /// Stage Manager's strip (WindowStageTrip): the drawn shadow is out while the window is in it, and the window has the
+    /// system's while it flies out (#2887).
+    func lookAtStage() {
+        guard let window, window.isVisible, !window.isMiniaturized, !isTornDown else { return }
+        let active = debugInStrip.map { !$0 } ?? (window.isKeyWindow || shell.windowActive)
+        // In use and not known to be in the strip: nothing to ask the window server.
+        guard stageTrip.isInStrip || !active else { return }
+        let inStrip = debugInStrip ?? WindowStageTrip.inStrip(
+            frame: window.frame.size, listed: DrawnWindowShadow.listedSize(window),
+            stageManagerOn: DrawnWindowShadow.debugListedShare != nil || StageManager.isOn, missionControl: DrawnWindowShadow.missionControlListed())
+        guard stageTrip.look(listedInStrip: inStrip, active: active, at: CACurrentMediaTime()) else { return }
+        if stageTrip.isInStrip {
+            CraLog.note("window shadow: out in Stage Manager's strip")
+            drawnShadow?.place()
+            return
+        }
+        refreshShadow()
+        let out = CACurrentMediaTime()
+        DispatchQueue.main.asyncAfter(deadline: .now() + WindowStageTrip.settle + 0.02) { [weak self] in
+            guard let self, !isTornDown, !stageTrip.isInStrip, !stageTrip.comingOut(at: CACurrentMediaTime()) else { return }
+            refreshShadow()
+            CraLog.note(String(format: "window shadow: %.2f s after Stage Manager's strip, drawn=%@", CACurrentMediaTime() - out,
+                               drawnShadow?.isShown == true ? "yes" : "no"))
+        }
+    }
+
     func windowDidBecomeKey(_ notification: Notification) {
         guard (notification.object as? NSWindow) === window else { return }
         coverageRecheckWork?.cancel()
@@ -115,6 +153,7 @@ extension MainWindowController {
         updateFullscreenLayout(.becameKey)
         if let host = browsers.visibleRuntime?.hostWindow { ChromiumPageFocus.focus(host) }
         refreshMaterialActive()
+        lookAtStage()
         drawnShadow?.place()
         raiseOverlayPanelsIfBack()
         // Cra came forward for a press on Picture in Picture's window only (#741): this window is still behind the app in
@@ -424,7 +463,9 @@ extension MainWindowController {
     func comeHomeIfBackInSight(again: Bool = true) {
         guard !isTornDown, let window, browsers.windowCovered, let leaving, leaving != .covered, !window.isKeyWindow else { return }
         let coverage = Self.coverageSnapshot(of: window, clear: clearWindowsOver).reading
-        guard leaving.comesHomeWithoutKey(now: coverage, videoWindowHasKeys: PictureInPictureChrome.shared.hasKeys) else {
+        guard leaving.comesHomeWithoutKey(now: coverage, videoWindowHasKeys: PictureInPictureChrome.shared.hasKeys,
+                                          inStageManagersStrip: StackedWindow.inStageManagersStrip(StackedWindow.onScreen())
+                                              .contains(window.windowNumber)) else {
             if again { DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.comeHomeIfBackInSight(again: false) } }
             return
         }
@@ -461,7 +502,10 @@ extension MainWindowController {
     private func startCoverageRecheck() {
         coverageRecheckWork?.cancel()
         coverageRecheck = WindowCoverage.Recheck()
-        guard !Self.screenIsLocked, !browsers.windowCovered, browsers.hasAutoPiPCandidate else { coverageRecheckWork = nil; return }
+        guard !Self.screenIsLocked, !browsers.windowCovered, browsers.hasAutoPiPCandidate, (window as? CraWindow)?.isOutForLittleWindow != true else {
+            coverageRecheckWork = nil
+            return
+        }
         if NSApp.isHidden {
             coverageRecheckWork = nil
             CraLog.note("window coverage look 1: Cra hidden, not on screen")
@@ -493,7 +537,8 @@ extension MainWindowController {
                                                    covered: coverage.covered)
         CraLog.note("window coverage look \(coverageRecheck.attempt): \(leaves ? "out of sight" : NSApp.isHidden ? "Cra hidden" : "in sight"), \(coverage.summary)")
         // Which part is still in sight, and where the windows over it lie (#1043 came back with "over it: Orca@0" yet in sight).
-        if !leaves, coverage.onScreen, !coverage.covered { CraLog.note("window coverage look \(coverageRecheck.attempt) detail: \(snapshot.detail())") }
+        // And where a window off the displays is (#2888: gone from the display on its own desktop, with nothing said to move it).
+        if coverage.offDisplays || (!leaves && coverage.onScreen && !coverage.covered) { CraLog.note("window coverage look \(coverageRecheck.attempt) detail: \(snapshot.detail())") }
         guard leaves else { return scheduleCoverageRecheck() }
         coverageRecheckWork = nil
         // Off screen (another desktop, Mission Control): the off-screen wait decides, as for any other change (#698).
@@ -513,6 +558,7 @@ extension MainWindowController {
     /// (#533): the windows in front decide (WindowCoverage).
     private func leaveIfCovered(settled: Bool = false) {
         guard let window, !window.isKeyWindow, !window.occlusionState.contains(.visible), !Self.screenIsLocked, !NSApp.isHidden,
+              (window as? CraWindow)?.isOutForLittleWindow != true,
               !browsers.windowCovered, browsers.hasAutoPiPCandidate else { return }
         let coverage = Self.coverageSnapshot(of: window, clear: clearWindowsOver).reading
         guard coverage.covered else {

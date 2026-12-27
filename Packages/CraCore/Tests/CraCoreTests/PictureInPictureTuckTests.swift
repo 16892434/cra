@@ -161,6 +161,15 @@ struct PictureInPictureTuckTests {
         #expect(swiped(dx: 240, on: [mac, desk]) == nil)
     }
 
+    /// Rectangle's snap areas set a window dragged to the screen's edge to half the screen, as the button is let go.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2680"), .bug("https://github.com/crabrowser/cra/issues/332"))
+    func aWindowManagersSnapLeavesItAlone() {
+        #expect(PictureInPictureTuck.keepsItsFrame(tuckedAway: true, moving: false, landing: false), "tucked away")
+        #expect(PictureInPictureTuck.keepsItsFrame(tuckedAway: false, moving: true, landing: false), "the snap came before the button was let go")
+        #expect(PictureInPictureTuck.keepsItsFrame(tuckedAway: false, moving: false, landing: true), "on its way to a corner")
+        #expect(!PictureInPictureTuck.keepsItsFrame(tuckedAway: false, moving: false, landing: false), "at rest a window manager can size it")
+    }
+
     /// The strip is only three grips wide: a press on its edge drags the window too.
     @Test(.bug("https://github.com/crabrowser/cra/issues/2680"))
     func aPressOnTheStripNeverResizes() {
